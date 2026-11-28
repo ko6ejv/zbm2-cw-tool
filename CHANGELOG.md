@@ -1,3 +1,12 @@
+## ZBM2 CW Tool 3.6.0
+
+- **Everything scales with the window.** Make the window bigger and all text, buttons and the spectrum grow with it - full screen on a big monitor is easy to read from across the desk.
+- The frequency fills the top bar.
+- **Quick tour** for new users after the Setup Wizard (10 short steps, Skip any time). Replay it from HELP > Take the tour.
+- **Log accuracy:** the band and frequency come from when the contact started; when both reports and 73 are exchanged the app tells you to press LOG; moving on without logging asks "Log it now?" so no contact is lost; double-logging and same-band repeats within 15 minutes ask first.
+- **SPOTS** are listed by frequency, low to high. Stations already in your log on that band are marked **LOGGED (dupe)**; ones you've tuned to this session say **been there**.
+- Expert mode switch moved to Rig Setup > CW Keying & PTT.
+
 ## ZBM2 CW Tool 3.5.9
 
 - Frequency is big and centered in the header.
