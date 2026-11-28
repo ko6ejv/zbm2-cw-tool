@@ -1914,6 +1914,7 @@ class SettingsDialog:
 
         # ---- keying / PTT ----
         t = self.t_key
+        self._check(t, 'expert_mode', 'EXPERT: I send with my own paddle/keyer (app decodes + logs, never transmits)')
         self._combo(t, 'key_method', 'CW keying', [x[1] for x in KEY_CHOICES],
                     _lbl(KEY_CHOICES, self.c['key_method']), width=44, cb=self._warn)
         r = self._row(t, 'Keying COM port')
@@ -1954,7 +1955,6 @@ class SettingsDialog:
         self._entry(t, 'ptt_lead_ms', 'PTT lead time (ms)', width=6)
         self._entry(t, 'ptt_tail_ms', 'PTT tail time (ms)', width=6)
         self._combo(t, 'sidetone_out', 'Sidetone speakers (NOT the rig)', self.outs, self.c['sidetone_out'], width=50)
-        self._check(t, 'expert_mode', 'EXPERT: I send with my own paddle/keyer (app decodes + logs, never transmits)')
         r = tk.Frame(t, bg=BG)
         r.pack(fill='x', padx=10, pady=8)
         ttk.Button(r, text='Windows Sound settings', command=lambda: os.system('start mmsys.cpl')
