@@ -264,3 +264,33 @@ def test_layout_conditions_and_heard(app):
     assert a.lbl_heard.cget('text').startswith('W6XX  @ ')
     assert a.ptxt.winfo_height() > 40 and a.txt.winfo_height() > 40
     assert not a._errors, a._errors
+
+
+def test_tour_steps_and_skip(app):
+    import app as A
+    a, root = app, app.root
+    t = a.single('tour', lambda: A.TourWindow(a))
+    pump(root, 0.2)
+    assert a.single('tour', lambda: A.TourWindow(a)) is t       # one tour at a time
+    for _ in range(len(t.st) + 2):
+        t.next()
+        pump(root, 0.05)
+    assert not t.w.winfo_exists() and a.cfg['tour_done'] is True
+    a.cfg['tour_done'] = False
+    t2 = a.single('tour', lambda: A.TourWindow(a))
+    t2.v_never.set(False)
+    t2.close()                                                   # Skip without "don't show again"
+    pump(root, 0.1)
+    assert a.cfg['tour_done'] is False
+    assert not a._errors, a._errors
+
+
+def test_text_scales_with_window(app):
+    import ui_theme
+    a, root = app, app.root
+    f = ui_theme.F(-16)
+    root.geometry('1720x720'); pump(root, 0.5)
+    small = f.actual('size')
+    root.geometry('3440x1400'); pump(root, 0.5)
+    assert abs(f.actual('size')) > abs(small)
+    assert not a._errors, a._errors

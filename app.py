@@ -22,7 +22,7 @@ from endings import Ender
 from qcodes import define as qdefine
 
 from config import __version__, RES, load_cfg, save_cfg
-from ui_theme import (BG, PANEL, FG, DIM, ACC, RX, TX, UI, PIX, load_fonts, apply_theme,
+from ui_theme import (BG, PANEL, FG, DIM, ACC, RX, TX, UI, PIX, px, F, set_scale, load_fonts, apply_theme,
                       Tip, HELP)
 
 
@@ -138,8 +138,9 @@ class App:
             except tk.TclError:
                 pass
         else:
-            r.geometry('1320x900')
-            r.minsize(1150, 760)
+            sw, sh = r.winfo_screenwidth(), r.winfo_screenheight()
+            r.geometry(f'{min(1720, sw)}x{min(900, sh - 80)}')
+            r.minsize(1150, 700)
         try:
             self._icon = tk.PhotoImage(file=os.path.join(RES, 'icon.png'))
             r.iconphoto(True, self._icon)
@@ -148,13 +149,22 @@ class App:
         except tk.TclError:
             pass
 
+        # everything scales with the window: base design size -> 1.0, bigger window -> bigger text
+        self._base_wh = (1280, 680) if C else (1720, 720)
+        try:
+            self._text_mult = float(self.cfg.get('text_size', 1.0))
+        except (TypeError, ValueError):
+            self._text_mult = 1.0
+        set_scale(self._text_mult)
         apply_theme(r)
+        self._k = __import__('ui_theme').SCALE                   # spectrum drawing scale
+        r.bind('<Configure>', self._on_resize, add='+')
 
         # --- header ---
         hdr = tk.Frame(r, bg=BG)
         hdr.pack(fill='x', padx=10, pady=(4, 2) if C else (8, 4))
         if C:
-            ttk.Style().configure('Big.TLabel', font=(UI, -30))
+            ttk.Style().configure('Big.TLabel', font=F(-30))
         try:
             self._logo = tk.PhotoImage(file=os.path.join(RES, 'logo_small.png' if C else 'logo.png'))
             tk.Label(hdr, image=self._logo, bg=BG).pack(side='left')
@@ -186,7 +196,8 @@ class App:
         ttk.Button(stats, text='Setup Wizard', command=lambda: SetupWizard(self)).grid(row=2, column=0, padx=2, pady=2)
         ttk.Button(stats, text='Set rig mode', command=self.set_cw_mode).grid(row=2, column=1, padx=2, pady=2)
         ttk.Button(stats, text='Rig Setup', command=self.open_settings).grid(row=2, column=2, padx=2, pady=2)
-        ttk.Button(stats, text='HELP', command=lambda: self.single('help', lambda: HelpWindow(self.root, self))).grid(row=2, column=3, padx=2, pady=2)
+        self.btn_help = ttk.Button(stats, text='HELP', command=lambda: self.single('help', lambda: HelpWindow(self.root, self)))
+        self.btn_help.grid(row=2, column=3, padx=2, pady=2)
         self.cfg['emergency'] = False                  # never carried over from a previous run
         self.btn_emerg = ttk.Button(stats, text='EMERGENCY', style='Stop.TButton', command=self._toggle_emergency)
         self.btn_emerg.grid(row=2, column=4, padx=2, pady=2)
@@ -197,21 +208,21 @@ class App:
         tframe.pack(side='left', padx=10)
         fcen = tk.Frame(hdr, bg=BG)
         fcen.pack(side='left', fill='both', expand=True)
-        big = -40 if C else (-96 if r.winfo_screenwidth() >= 2500 else -76)
-        self.lbl_freq = tk.Label(fcen, text='--.---.--', bg=BG, fg=ACC, font=(UI, big))
-        self.lbl_freq.pack(expand=True)
+        self.lbl_freq = tk.Label(fcen, text='--.---.--', bg=BG, fg=ACC, font=(UI, -48), bd=0, padx=0, pady=0)
+        self.lbl_freq.place(relx=0.5, rely=0.5, anchor='center')    # placed: never pushes the header taller
+        fcen.bind('<Configure>', self._fit_freq)
         Tip(self.lbl_freq, 'Radio frequency (MHz.kHz.Hz), read by CAT.')
-        tk.Label(tframe, text=' ZBM2 CW TOOL ', bg=ACC, fg=BG, font=(PIX, -18 if C else -32)).pack(
+        tk.Label(tframe, text=' ZBM2 CW TOOL ', bg=ACC, fg=BG, font=F(-18 if C else -32)).pack(
             anchor='w', pady=(2, 2) if C else (4, 6))
-        self.lbl_station = tk.Label(tframe, bg=BG, fg=DIM, font=(UI, -13 if C else -16), justify='left',
+        self.lbl_station = tk.Label(tframe, bg=BG, fg=DIM, font=F(-13 if C else -16), justify='left',
                                     wraplength=520)
         self.lbl_station.pack(anchor='w')
         self.btn_update = tk.Button(tframe, text='', bg=ACC, fg=BG, activebackground=FG, relief='flat',
-                                    font=(UI, -13 if C else -16), cursor='hand2', command=self._update_click)
+                                    font=F(-13 if C else -16), cursor='hand2', command=self._update_click)
         self._update_rel = None
 
         # --- RX meter strip ---
-        meter = tk.Frame(r, bg=PANEL)
+        meter = self._meter = tk.Frame(r, bg=PANEL)
         meter.pack(fill='x', padx=10, pady=2 if C else 4)
         self.v_sidetone = tk.BooleanVar(value=self.cfg['sidetone'])
         self.v_plain_cb = tk.BooleanVar(value=self.cfg.get('plain_english', True))
@@ -225,34 +236,34 @@ class App:
         gcb.pack(side='left', padx=(10, 0))
         Tip(gcb, 'ON: the app refuses to transmit outside your license class\'s CW band segments (when it can '
                  'read the radio\'s frequency). OFF: you are responsible for staying in your privileges.')
-        self.lbl_guard = tk.Label(vt, text='', bg=TX, fg=BG, font=(UI, -14), padx=4)
+        self.lbl_guard = tk.Label(vt, text='', bg=TX, fg=BG, font=F(-14), padx=4)
         self._guard_toggled(save=False)
         self.v_sim = tk.BooleanVar(value=False)
-        self.sim_badge = tk.Label(vt, text=' SIM ', bg=BG, fg=DIM, font=(UI, -16), cursor='hand2', padx=4)
+        self.sim_badge = tk.Label(vt, text=' SIM ', bg=BG, fg=DIM, font=F(-16), cursor='hand2', padx=4)
         self.sim_badge.pack(side='left', padx=(10, 0))
         self.sim_badge.bind('<Button-1>', lambda e: self.set_sim(not self.v_sim.get()))
         Tip(self.sim_badge, 'SIMULATOR: practice stations answer you through your speakers - nothing goes on the '
                             'air. Works in every tab. Set it up in PRACTICE > Practice QSO.')
-        l_rx = tk.Label(meter, text='THEIR SPEED', bg=PANEL, fg=DIM, font=(UI, -16))
+        l_rx = tk.Label(meter, text='THEIR SPEED', bg=PANEL, fg=DIM, font=F(-16))
         l_rx.pack(side='left', padx=(10, 4))
         Tip(l_rx, HELP['rx_wpm'])
-        self.lbl_rxwpm = tk.Label(meter, text='--', bg=PANEL, fg=RX, font=(UI, -22 if C else -32), width=4)
+        self.lbl_rxwpm = tk.Label(meter, text='--', bg=PANEL, fg=RX, font=F(-22 if C else -32), width=4)
         self.lbl_rxwpm.pack(side='left')
-        l_tx = tk.Label(meter, text='YOUR SPEED', bg=PANEL, fg=DIM, font=(UI, -16))
+        l_tx = tk.Label(meter, text='YOUR SPEED', bg=PANEL, fg=DIM, font=F(-16))
         l_tx.pack(side='left', padx=(16, 4))
         Tip(l_tx, HELP['tx_wpm'])
-        self.lbl_txwpm = tk.Label(meter, text='--', bg=PANEL, fg=TX, font=(UI, -22 if C else -32), width=4)
+        self.lbl_txwpm = tk.Label(meter, text='--', bg=PANEL, fg=TX, font=F(-22 if C else -32), width=4)
         self.lbl_txwpm.pack(side='left')
         self.v_match = tk.BooleanVar(value=self.cfg['match_wpm'])
         ttk.Checkbutton(meter, text='Match their speed', variable=self.v_match,
                         command=self._save_quick).pack(side='left', padx=8)
-        l_off = tk.Label(meter, text='+/-', bg=PANEL, fg=DIM, font=(UI, -16))
+        l_off = tk.Label(meter, text='+/-', bg=PANEL, fg=DIM, font=F(-16))
         l_off.pack(side='left')
         Tip(l_off, HELP['offset'])
         self.v_off = tk.IntVar(value=self.cfg['wpm_offset'])
         tk.Spinbox(meter, from_=-15, to=10, width=4, textvariable=self.v_off, command=self._save_quick,
                    bg=PANEL, fg=FG, buttonbackground=BG, relief='flat').pack(side='left', padx=(2, 8))
-        l_man = tk.Label(meter, text='fixed WPM', bg=PANEL, fg=DIM, font=(UI, -16))
+        l_man = tk.Label(meter, text='fixed WPM', bg=PANEL, fg=DIM, font=F(-16))
         l_man.pack(side='left')
         Tip(l_man, HELP['manual'])
         self.v_manual = tk.IntVar(value=self.cfg['manual_wpm'])
@@ -273,12 +284,12 @@ class App:
         Tip(self.snr_canvas, HELP['snr'])
         self.lbl_snr = tk.Label(meter, text='', bg=PANEL, fg=DIM, width=11)
         self.lbl_snr.pack(side='left')
-        self.lbl_conf = tk.Label(meter, text='COPY: --', bg=PANEL, fg=DIM, font=(UI, -16), width=12)
+        self.lbl_conf = tk.Label(meter, text='COPY: --', bg=PANEL, fg=DIM, font=F(-16), width=12)
         self.lbl_conf.pack(side='left', padx=(6, 0))
         Tip(self.lbl_conf, 'How well we are copying them: GOOD / SHAKY / LOST. Based on signal-to-noise '
                            'and how many characters we could not read.')
         self.rx_conds = {}
-        self.lbl_rxcond = tk.Label(meter, text='', bg=PANEL, fg=ACC, font=(UI, -16), width=14, anchor='w')
+        self.lbl_rxcond = tk.Label(meter, text='', bg=PANEL, fg=ACC, font=F(-16), width=14, anchor='w')
         self.lbl_rxcond.pack(side='left', padx=(6, 0))
         Tip(self.lbl_rxcond, 'Band trouble on their signal right now: QRM = another station on top, '
                              'QRN = static, QSB = fading. NEXT already holds a polite "please repeat".')
@@ -288,18 +299,18 @@ class App:
         main.pack(fill='both', expand=True, padx=10, pady=2 if C else 4)
         specf = tk.Frame(main, bg=PANEL)
         specf.pack(fill='x', pady=(0, 3 if C else 6))
-        self.spec = tk.Canvas(specf, height=58 if C else 80, bg='#000000', highlightthickness=0, cursor='crosshair')
+        self.spec = tk.Canvas(specf, height=int((58 if C else 80) * self._k), bg='#000000', highlightthickness=0, cursor='crosshair')
         self.spec.pack(side='left', fill='x', expand=True)
         self.spec.bind('<Button-1>', self._spec_click)
         lv = tk.Frame(specf, bg=PANEL)
         lv.pack(side='left', fill='y', padx=6)
-        tk.Label(lv, text='SPAN', bg=PANEL, fg=DIM, font=(UI, -16)).pack()
+        tk.Label(lv, text='SPAN', bg=PANEL, fg=DIM, font=F(-16)).pack()
         self.v_span = tk.StringVar(value=str(self.cfg.get('spec_span', 600)))
         sp = ttk.Combobox(lv, textvariable=self.v_span, values=['300', '600', '1000', '1500'],
                           width=5, state='readonly')
         sp.pack(pady=(0, 4))
         sp.bind('<<ComboboxSelected>>', lambda e: (setattr(self, '_spec_w', None), self._save_quick()))
-        l_p = tk.Label(lv, text='TONE Hz', bg=PANEL, fg=DIM, font=(UI, -16))
+        l_p = tk.Label(lv, text='TONE Hz', bg=PANEL, fg=DIM, font=F(-16))
         l_p.pack()
         Tip(l_p, HELP['pitch'])
         self.v_tone = tk.IntVar(value=int(self.cfg['tone']))
@@ -309,12 +320,12 @@ class App:
                    command=self._tone_changed, bg=PANEL, fg=FG, buttonbackground=BG, relief='flat').pack(side='left')
         self.v_auto = tk.BooleanVar(value=self.cfg['auto_tone'])
         ttk.Checkbutton(tf, text='A', variable=self.v_auto, command=self._auto_toggled).pack(side='left')
-        tk.Label(lv, text='RX level', bg=PANEL, fg=DIM, font=(UI, -16)).pack()
+        tk.Label(lv, text='RX level', bg=PANEL, fg=DIM, font=F(-16)).pack()
         self.lvl = tk.Canvas(lv, width=60, height=10, bg='#000000', highlightthickness=0)
         self.lvl.pack()
         gf = tk.Frame(lv, bg=PANEL)             # level readout + software gain share one row
         gf.pack()
-        self.lbl_lvl = tk.Label(gf, text='', bg=PANEL, fg=DIM, font=(UI, -16), width=6)
+        self.lbl_lvl = tk.Label(gf, text='', bg=PANEL, fg=DIM, font=F(-16), width=6)
         if C:   # two short rows instead of a tall column: SPAN / TONE / A  and  level / gain
             rows = list(lv.pack_slaves())
             for w_ in rows:
@@ -324,7 +335,7 @@ class App:
             for i, w_ in enumerate(rows[4:]):
                 w_.grid(row=1, column=i, padx=2, columnspan=2 if i == 2 else 1)
         self.lbl_lvl.pack(side='left')
-        tk.Label(gf, text='+', bg=PANEL, fg=DIM, font=(UI, -14)).pack(side='left')
+        tk.Label(gf, text='+', bg=PANEL, fg=DIM, font=F(-14)).pack(side='left')
         self.v_rxgain = tk.IntVar(value=int(self.cfg.get('rx_gain_db', 0)))
         sg = tk.Spinbox(gf, from_=0, to=40, increment=3, width=3, textvariable=self.v_rxgain,
                         command=self._rxgain_changed, bg=PANEL, fg=FG, buttonbackground=BG, relief='flat')
@@ -333,17 +344,17 @@ class App:
         sg.bind('<FocusOut>', lambda e: self._rxgain_changed())
         Tip(sg, 'Software RX boost in dB, for radios whose USB audio is too quiet. '
                 'Raise it until the RX level reads about -20 dB. Too much shows CLIP!')
-        self.flash = tk.Label(specf, text='', bg=ACC, fg=BG, font=(UI, -48), padx=14)
+        self.flash = tk.Label(specf, text='', bg=ACC, fg=BG, font=F(-48), padx=14)
         self.morse = MorseStrip(self.root, self.spec, C)
         self.morse.place()
         # DOS alert banner (hidden until something happens)
         self.banner = tk.Frame(main, bg=ACC, highlightthickness=2, highlightbackground=ACC)
-        self.b_head = tk.Label(self.banner, text='', bg=ACC, fg=BG, font=(UI, -18 if C else -24), anchor='w', padx=8)
+        self.b_head = tk.Label(self.banner, text='', bg=ACC, fg=BG, font=F(-18 if C else -24), anchor='w', padx=8)
         self.b_head.pack(fill='x')
-        self.b_def = tk.Label(self.banner, text='', bg=BG, fg=FG, font=(UI, -16), anchor='w', padx=8,
+        self.b_def = tk.Label(self.banner, text='', bg=BG, fg=FG, font=F(-16), anchor='w', padx=8,
                               justify='left', wraplength=1100)
         self.b_def.pack(fill='x')
-        self.b_plain = tk.Label(self.banner, text='', bg=BG, fg=ACC, font=(UI, -16), anchor='w', padx=8,
+        self.b_plain = tk.Label(self.banner, text='', bg=BG, fg=ACC, font=F(-16), anchor='w', padx=8,
                                 justify='left', wraplength=1100)
         self.b_plain.pack(fill='x')
         self.b_head.bind('<Button-1>', lambda e: self.clear_banner())
@@ -352,19 +363,19 @@ class App:
         self.nb.bind('<<NotebookTabChanged>>', lambda e: self._tab_changed())
         qso_tab = tk.Frame(self.nb, bg=BG)
         self.nb.add(qso_tab, text=' QSO ')
-        right = tk.Frame(qso_tab, bg=BG)
+        right = self._right = tk.Frame(qso_tab, bg=BG)
         right.pack(side='right', fill='y', padx=(10, 0), pady=(6, 0))
         left = tk.Frame(qso_tab, bg=BG)
         left.pack(side='left', fill='both', expand=True, pady=(6, 0))
         self.specf, self.main_area = specf, main
 
-        cb = tk.Frame(left, bg=BG, highlightthickness=1, highlightbackground=DIM)
+        cb = self._heard_box = tk.Frame(left, bg=BG, highlightthickness=1, highlightbackground=DIM)
         cb.pack(fill='x', pady=(0, 4))
-        self.lbl_heard = tk.Label(cb, text='', bg=BG, fg=RX, font=(UI, -22 if C else -30), anchor='w', padx=8)
+        self.lbl_heard = tk.Label(cb, text='', bg=BG, fg=RX, font=F(-22 if C else -30), anchor='w', padx=8)
         self.lbl_heard.pack(side='left')
         Tip(self.lbl_heard, 'The station the decoder is locked on: callsign (once copied in full), '
                             'its tone and speed.')
-        lc = tk.Label(cb, text='ON FREQ>', bg=BG, fg=DIM, font=(UI, -16))
+        lc = tk.Label(cb, text='ON FREQ>', bg=BG, fg=DIM, font=F(-16))
         lc.pack(side='left', padx=(12, 0))
         Tip(lc, 'Every station we can hear right now, decoded at the same time (pileup mode). '
                 'Click one to work them - the main decoder locks onto their signal.')
@@ -373,14 +384,14 @@ class App:
         self._caller_keys = None
         self.txt = tk.Text(left, bg='#000000', fg=RX, highlightthickness=2, highlightbackground=DIM,
                            highlightcolor=ACC, selectbackground=ACC, selectforeground=BG, insertbackground=FG, wrap='word',
-                           font=(UI, -20 if C else -24), relief='flat', padx=8, pady=6 if not C else 3,
+                           font=F(-20 if C else -24), relief='flat', padx=8, pady=6 if not C else 3,
                            height=3 if C else 6)
         self.engf = tk.Frame(left, bg=BG)
         hdr_e = tk.Frame(self.engf, bg=BG)
         hdr_e.pack(fill='x')
-        tk.Label(hdr_e, text=' PLAIN ENGLISH ', bg=ACC, fg=BG, font=(UI, -16)).pack(side='left')
-        tk.Label(hdr_e, text='  what the shorthand means', bg=BG, fg=DIM, font=(UI, -16)).pack(side='left')
-        self.ptxt = tk.Text(self.engf, bg='#000000', fg=FG, wrap='word', font=(UI, -16), relief='flat',
+        tk.Label(hdr_e, text=' PLAIN ENGLISH ', bg=ACC, fg=BG, font=F(-16)).pack(side='left')
+        tk.Label(hdr_e, text='  what the shorthand means', bg=BG, fg=DIM, font=F(-16)).pack(side='left')
+        self.ptxt = tk.Text(self.engf, bg='#000000', fg=FG, wrap='word', font=F(-16), relief='flat',
                            height=2 if C else 5, padx=8, pady=4, highlightthickness=1, highlightbackground=DIM)
         self.ptxt.pack(fill='both', expand=True)
         self.ptxt.tag_configure('them', foreground=RX)
@@ -391,24 +402,24 @@ class App:
         self.v_plain = tk.BooleanVar(value=self.cfg.get('plain_english', True))
         self._left = left
         self.txt.tag_configure('tx', foreground=TX)
-        self.txt.tag_configure('sys', foreground=DIM, font=(UI, -16))
+        self.txt.tag_configure('sys', foreground=DIM, font=F(-16))
         self.txt.bind('<Key>', lambda e: 'break' if e.keysym not in ('c', 'C') or not (e.state & 4) else None)
 
         # suggestion + send
-        sug = tk.Frame(left, bg=PANEL)
-        l_next = tk.Label(sug, text='NEXT>', bg=PANEL, fg=ACC, font=(PIX, -16))
+        sug = self._sug = tk.Frame(left, bg=PANEL)
+        l_next = tk.Label(sug, text='NEXT>', bg=PANEL, fg=ACC, font=F(-16))
         l_next.pack(side='left', padx=8)
         Tip(l_next, HELP['next'])
         self.v_sug = tk.StringVar()
         self.ent_sug = tk.Entry(sug, textvariable=self.v_sug, bg='#000000', fg=FG, insertbackground=FG,
-                                font=(UI, -16), relief='flat')
+                                font=F(-16), relief='flat')
         self.ent_sug.pack(side='left', fill='x', expand=True, ipady=6, padx=4, pady=6)
         self.ent_sug.bind('<Key>', lambda e: setattr(self, 'suggest_dirty', True))
         self.ent_sug.bind('<Return>', lambda e: self.send_suggested())
         ttk.Button(sug, text='SEND  F1', style='Send.TButton', command=self.send_suggested).pack(side='left', padx=4)
         ttk.Button(sug, text='STOP  Esc', style='Stop.TButton', command=self.stop_tx).pack(side='left', padx=(0, 6))
 
-        self.lbl_means = tk.Label(left, text='', bg=BG, fg=DIM, font=(UI, -16), anchor='w',
+        self.lbl_means = tk.Label(left, text='', bg=BG, fg=DIM, font=F(-16), anchor='w',
                                   justify='left', wraplength=1000)
         self.v_sug.trace_add('write', lambda *_: self._update_means())
         macros = tk.Frame(left, bg=BG)
@@ -416,8 +427,8 @@ class App:
                                              ('Report RST', 'report', 'report'), ('73 bye', '73', '73'),
                                              ('AGN? repeat', 'agn', 'agn'), ('QRS slower', 'qrs', 'qrs'),
                                              ('My call', 'call', 'call_btn')]):
-            k = tk.Label(macros, text=f'F{i + 2}', bg=BG, fg=FG, font=(UI, -16), padx=2)
-            v = tk.Label(macros, text=lbl, bg=ACC, fg=BG, font=(UI, -16), padx=4, cursor='hand2')
+            k = tk.Label(macros, text=f'F{i + 2}', bg=BG, fg=FG, font=F(-16), padx=2)
+            v = tk.Label(macros, text=lbl, bg=ACC, fg=BG, font=F(-16), padx=4, cursor='hand2')
             Tip(v, HELP[hk])
             k.pack(side='left')
             v.pack(side='left', padx=(0, 6))
@@ -428,10 +439,10 @@ class App:
             self.root.bind(f'<F{i + 2}>', lambda e, kk=kind: self.send_macro(kk))
             self.root.bind(f'<Control-Key-{i + 2}>', lambda e, kk=kind: self.send_macro(kk))   # no-F-key keyboards
         free = tk.Frame(left, bg=BG)
-        tk.Label(free, text='TYPE+ENTER>', bg=BG, fg=DIM, font=(UI, -16)).pack(side='left')
+        tk.Label(free, text='TYPE+ENTER>', bg=BG, fg=DIM, font=F(-16)).pack(side='left')
         self.v_free = tk.StringVar()
         e = tk.Entry(free, textvariable=self.v_free, bg=PANEL, fg=FG, insertbackground=FG,
-                     font=(UI, -16), relief='flat')
+                     font=F(-16), relief='flat')
         e.pack(side='left', fill='x', expand=True, padx=6, ipady=4)
         e.bind('<Return>', lambda ev: self._send_free())
         e.bind('<Shift-Return>', lambda ev: (self._send_free(keep_over=True), 'break')[1])
@@ -448,7 +459,7 @@ class App:
         self.txt.pack(fill='both', expand=True)
 
         # --- right panel: the other station ---
-        tk.Label(right, text=' THEM ', bg=ACC, fg=BG, font=(PIX, -16)).pack(anchor='w', pady=(0, 4))
+        tk.Label(right, text=' THEM ', bg=ACC, fg=BG, font=F(-16)).pack(anchor='w', pady=(0, 4))
         self.fields = {}
         short = {'call': 'Call', 'rst_rcvd': 'RST rcvd', 'rst_sent': 'RST sent', 'name': 'Name',
                  'qth': 'QTH', 'grid': 'Grid'}
@@ -460,12 +471,12 @@ class App:
                                           ('rst_sent', 'Your report for them (RST)'), ('name', 'Their name'),
                                           ('qth', 'Their location (QTH)'), ('grid', 'Grid square (map)')]):
             host = fgrid if C else right
-            lab = tk.Label(host, text=short[key] if C else lbl + ' [?]', bg=BG, fg=DIM, font=(UI, -16),
+            lab = tk.Label(host, text=short[key] if C else lbl + ' [?]', bg=BG, fg=DIM, font=F(-16),
                            cursor='question_arrow', anchor='w')
             Tip(lab, HELP[key])
             v = tk.StringVar()
             ent = tk.Entry(host, textvariable=v, bg=PANEL, fg=FG, insertbackground=FG,
-                           font=(UI, (-20 if C else -24) if key == 'call' else -16), relief='flat',
+                           font=F((-20 if C else -24) if key == 'call' else -16), relief='flat',
                            width=12 if C else 18)
             if C:
                 lab.grid(row=row, column=0, sticky='w', padx=(0, 4), pady=1)
@@ -477,13 +488,13 @@ class App:
             ent.bind('<FocusOut>', lambda ev, k=key: self._field_edited(k))
             ent.bind('<Return>', lambda ev, k=key: self._field_edited(k))
             self.fields[key] = v
-        self.lbl_dist = tk.Label(right, text='', bg=BG, fg=FG, font=(UI, -16), justify='left', wraplength=230)
+        self.lbl_dist = tk.Label(right, text='', bg=BG, fg=FG, font=F(-16), justify='left', wraplength=230)
         self.lbl_dist.pack(anchor='w', pady=(2 if C else 8, 0))
-        self.lbl_wkd = tk.Label(right, text='', bg=BG, fg=ACC, font=(UI, -16), justify='left', wraplength=230)
+        self.lbl_wkd = tk.Label(right, text='', bg=BG, fg=ACC, font=F(-16), justify='left', wraplength=230)
         self.lbl_wkd.pack(anchor='w')
-        self.lbl_state = tk.Label(right, text='', bg=BG, fg=DIM, font=(UI, -16))
+        self.lbl_state = tk.Label(right, text='', bg=BG, fg=DIM, font=F(-16))
         self.lbl_state.pack(anchor='w', pady=(2 if C else 8, 0))
-        bb = tk.Frame(right, bg=BG)
+        bb = self._qso_btns = tk.Frame(right, bg=BG)
         bb.pack(fill='x', pady=3 if C else 6)
         per_row = 4 if C else 2
         for i, (t_, cmd) in enumerate((('LOG' if C else 'LOG ^L', self.log_qso),
@@ -495,7 +506,7 @@ class App:
         for col in range(per_row):
             bb.columnconfigure(col, weight=1)
 
-        self.lbl_lookup = tk.Label(right, text='', bg=BG, fg=DIM, font=(UI, -16), justify='left', wraplength=230)
+        self.lbl_lookup = tk.Label(right, text='', bg=BG, fg=DIM, font=F(-16), justify='left', wraplength=230)
         self.lbl_lookup.pack(anchor='w', pady=(6, 0))
 
         # other tabs are built the first time they're opened (faster start-up)
@@ -506,7 +517,7 @@ class App:
         self.txt.tag_configure('alert', foreground=BG, background=ACC)
         self.txt.tag_configure('alert_block', foreground=BG, background=TX)
 
-        self.status = tk.Label(r, text='', bg=ACC, fg=BG, anchor='w', font=(UI, -16), padx=6)
+        self.status = tk.Label(r, text='', bg=ACC, fg=BG, anchor='w', font=F(-16), padx=6)
         self.status.pack(fill='x', side='bottom', before=main)
 
         r.bind('<F1>', lambda e: self._f1())
@@ -672,18 +683,52 @@ class App:
 
     COND_COL = {'good': '#3cdc3c', 'fair': '#ffe000', 'poor': '#ff3c00'}
 
+    def _on_resize(self, e):
+        if e.widget is not self.root:
+            return
+        if getattr(self, '_rs_job', None):
+            self.root.after_cancel(self._rs_job)
+        self._rs_job = self.root.after(200, self._apply_scale)
+
+    def _apply_scale(self):
+        self._rs_job = None
+        w, h = self.root.winfo_width(), self.root.winfo_height()
+        if w < 50 or h < 50:
+            return
+        bw, bh = self._base_wh
+        s = max(0.85, min(w / bw, h / bh)) * self._text_mult
+        s = round(s * 20) / 20                                   # 5 % steps: no reflow on tiny drags
+        if not set_scale(s):
+            return
+        self._k = __import__('ui_theme').SCALE
+        try:
+            self.spec.config(height=int((58 if self.compact else 80) * self._k))
+            self._spec_w = None                                  # rebuild the Hz grid at the new size
+            self.morse.rescale()
+            self.morse.render()
+        except Exception:
+            pass
+
+    def _fit_freq(self, e):
+        """Frequency fills the header bar: as tall as the bar, as wide as the space allows."""
+        size = int(min(e.height * 1.0, e.width / 4.4))
+        size = max(24, size // 4 * 4)
+        if size != getattr(self, '_freq_px', 0):
+            self._freq_px = size
+            self.lbl_freq.config(font=(UI, -size))
+
     def _build_cond(self, parent):
         f = tk.Frame(parent, bg=BG)
         f.grid(row=0, column=3, columnspan=2, rowspan=2, sticky='ne', padx=(8, 2))
         fs = -11 if self.compact else -13
-        tk.Label(f, text='BANDS  day night', bg=BG, fg=DIM, font=(UI, fs)).grid(row=0, column=0, columnspan=6,
+        tk.Label(f, text='BANDS  day night', bg=BG, fg=DIM, font=F(fs)).grid(row=0, column=0, columnspan=6,
                                                                               sticky='w')
         self._cond_dots = {}
         for i, p in enumerate(['80m-40m', '30m-20m', '17m-15m', '12m-10m']):
             r, c = 1 + i // 2, (i % 2) * 3
             tk.Label(f, text=p.replace('m', '').replace('-', '-') + ' ', bg=BG, fg=FG,
-                     font=(UI, fs)).grid(row=r, column=c, sticky='e')
-            d = [tk.Label(f, text='\u25cf', bg=BG, fg=DIM, font=(UI, fs - 2)) for _ in range(2)]
+                     font=F(fs)).grid(row=r, column=c, sticky='e')
+            d = [tk.Label(f, text='\u25cf', bg=BG, fg=DIM, font=F(fs - 2)) for _ in range(2)]
             d[0].grid(row=r, column=c + 1)
             d[1].grid(row=r, column=c + 2, padx=(0, 8))
             self._cond_dots[p] = d
@@ -1274,10 +1319,10 @@ class App:
                 major = f % (step * 2) == 0
                 c.create_line(x, H - (8 if major else 4), x, H, fill=DIM)
                 if major and 22 < x < W - 22:          # no half-cut labels at the edges
-                    c.create_text(x, 9, text=str(f), fill=DIM, font=(UI, -16))
+                    c.create_text(x, 9 * self._k, text=str(f), fill=DIM, font=F(-16))
             self._sp_line = c.create_line(0, 0, 1, 1, fill=RX, width=1)
             self._sp_box = c.create_rectangle(0, 0, 1, 1, outline=ACC)
-            self._sp_txt = c.create_text(0, 0, text='', fill=ACC, font=(UI, -16))
+            self._sp_txt = c.create_text(0, 0, text='', fill=ACC, font=F(-16))
             if getattr(self, 'morse', None):
                 self.morse.render()
         m = (fr >= lo) & (fr <= hi)
@@ -1287,26 +1332,26 @@ class App:
         floor = float(np.median(d))
         rng = max(float(np.max(d)) - floor + 10, 30)
         xs = (f - lo) / (hi - lo) * W
-        ys = H - 4 - np.clip((d - floor + 5) / rng, 0, 1) * (H - 20)
+        ys = H - 4 - np.clip((d - floor + 5) / rng, 0, 1) * (H - 20 * self._k)
         c.coords(self._sp_line, *np.column_stack([xs, ys]).ravel().tolist())
         t = self.decoder.tone if self.decoder else self.v_tone.get()
         x = (t - lo) / (hi - lo) * W
         bw = 100 / (hi - lo) * W                 # decoder passband ~100 Hz
-        c.coords(self._sp_box, x - bw / 2, 18, x + bw / 2, H)
+        c.coords(self._sp_box, x - bw / 2, 18 * self._k, x + bw / 2, H)
         c.delete('skim')
         for f0, call, wpm, snr, text, cid in self.skim_rows:
             if call and lo < f0 < hi:
                 xx = (f0 - lo) / (hi - lo) * W
                 tag = f'sk{cid}'
-                c.create_line(xx, 30, xx, H - 4, fill=DIM, dash=(2, 3), tags=('skim', tag))
-                c.create_text(xx, 30, text=f'{call} {wpm:.0f}', fill=BG, font=(UI, -16), anchor='s',
+                c.create_line(xx, 30 * self._k, xx, H - 4, fill=DIM, dash=(2, 3), tags=('skim', tag))
+                c.create_text(xx, 30 * self._k, text=f'{call} {wpm:.0f}', fill=BG, font=F(-16), anchor='s',
                               tags=('skim', tag, tag + 't'))
                 bb = c.bbox(tag + 't')
                 if bb:
                     c.create_rectangle(bb, fill=ACC if call == self.qso.call else FG, width=0, tags=('skim', tag))
                     c.tag_raise(tag + 't')
                 c.tag_bind(tag, '<Button-1>', lambda e, cl=call, fq=f0: (self.work_station(cl, fq), 'break')[1])
-        c.coords(self._sp_txt, x, H - 10)
+        c.coords(self._sp_txt, x, H - 10 * self._k)
         c.itemconfigure(self._sp_txt, text=f'{t:.0f}')
         # level bar
         wl = 60                                  # horizontal level bar
@@ -1362,10 +1407,10 @@ class App:
             for w in self.callers.winfo_children():
                 w.destroy()
             if not rows:
-                tk.Label(self.callers, text='(nobody decoded yet)', bg=BG, fg=DIM, font=(UI, -16)).pack(side='left')
+                tk.Label(self.callers, text='(nobody decoded yet)', bg=BG, fg=DIM, font=F(-16)).pack(side='left')
             for f, call, wpm, snr, text, cid in rows:
                 chip = tk.Label(self.callers, text=f' {call} {wpm:.0f}wpm ', bg=ACC if call == self.qso.call else PANEL,
-                                fg=BG if call == self.qso.call else FG, font=(UI, -16), cursor='hand2', padx=2)
+                                fg=BG if call == self.qso.call else FG, font=F(-16), cursor='hand2', padx=2)
                 chip.pack(side='left', padx=3)
                 chip.bind('<Button-1>', lambda e, c=call, fq=f: self.work_station(c, fq))
                 Tip(chip, f'{call} at {f:.0f} Hz, {snr:.0f} dB: "{text.strip()[-50:]}"')
@@ -1577,14 +1622,14 @@ class SpotsWindow:
         top.pack(fill='x', padx=8, pady=6)
         cur = Q.band_for(app.eng.freq) if app.eng.freq else ''
         self.v_band = tk.StringVar(value=band or (cur if cur in BAND_CW else '40M'))
-        tk.Label(top, text='Band', bg=BG, fg=FG, font=(UI, -16)).pack(side='left')
+        tk.Label(top, text='Band', bg=BG, fg=FG, font=F(-16)).pack(side='left')
         cb = ttk.Combobox(top, textvariable=self.v_band, values=list(BAND_CW), width=5, state='readonly')
         cb.pack(side='left', padx=6)
         cb.bind('<<ComboboxSelected>>', lambda e: self.refresh())
         self.v_all = tk.BooleanVar(value=False)
         ttk.Checkbutton(top, text='Heard anywhere (not just near me)', variable=self.v_all,
                         command=self.refresh).pack(side='left', padx=8)
-        self.lbl = tk.Label(w, text='', bg=BG, fg=DIM, font=(UI, -14), anchor='w')
+        self.lbl = tk.Label(w, text='', bg=BG, fg=DIM, font=F(-14), anchor='w')
         self.lbl.pack(fill='x', padx=8)
         cols = ('call', 'khz', 'wpm', 'db', 'age', 'what')
         self.tv = ttk.Treeview(w, columns=cols, show='headings', height=14)
@@ -1697,7 +1742,7 @@ class SettingsDialog:
         ttk.Button(r, text='Browse', command=self._browse).pack(side='left', padx=4)
         ttk.Button(r, text='Reload radios', command=self._load_models).pack(side='left')
         r = self._row(f, 'Hamlib version')
-        self.lbl_hlver = tk.Label(r, text='', bg=BG, fg=FG, font=(UI, -16))
+        self.lbl_hlver = tk.Label(r, text='', bg=BG, fg=FG, font=F(-16))
         self.lbl_hlver.pack(side='left')
         self.btn_hlupd = ttk.Button(r, text='Update Hamlib', command=self._update_hamlib)
         self.btn_hlupd.pack(side='left', padx=8)
@@ -1734,7 +1779,7 @@ class SettingsDialog:
         self._entry(f, 'rigctld_port', 'rigctld TCP port', width=8)
         self._combo(f, 'hamlib_ptt', 'Hamlib PTT method', ['RIG', 'RTS', 'DTR', 'NONE'],
                     self.c['hamlib_ptt'], cb=self._preview)
-        self.lbl_cmd = tk.Label(f, bg=BG, fg=DIM, font=(UI, -16), wraplength=660, justify='left')
+        self.lbl_cmd = tk.Label(f, bg=BG, fg=DIM, font=F(-16), wraplength=660, justify='left')
         self.lbl_cmd.pack(anchor='w', padx=10, pady=4)
         # hamlib existing
         f = self.f_ex
@@ -1750,7 +1795,7 @@ class SettingsDialog:
         ttk.Button(r, text='Get / update OmniRig', command=lambda: __import__('webbrowser').open(
             'https://www.dxatlas.com/omnirig/')).pack(side='left')
         tk.Label(r, text='  (Windows only; its installer needs admin rights, so it updates itself outside this app)',
-                 bg=BG, fg=DIM, font=(UI, -14)).pack(side='left')
+                 bg=BG, fg=DIM, font=F(-14)).pack(side='left')
         tk.Label(f, text='Configure the radio model + COM port inside OmniRig itself.\n'
                          'OmniRig cannot send CW text - use Serial or Audio keying.',
                  bg=BG, fg=DIM, justify='left').pack(anchor='w', padx=10, pady=6)
@@ -1831,7 +1876,7 @@ class SettingsDialog:
         self._entry(t, 'earcon_vol', 'Earcon volume 0-1', width=6)
         self._check(t, 'earcon_speak', 'Also say the letter out loud (Windows)')
         tk.Label(t, text='Your rag-chew profile (CHAT tab quick buttons):', bg=BG, fg=ACC,
-                 font=(UI, -16)).pack(anchor='w', padx=10, pady=(10, 2))
+                 font=F(-16)).pack(anchor='w', padx=10, pady=(10, 2))
         self._entry(t, 'chat_rig', 'My rig (e.g. FTX1)')
         self._entry(t, 'chat_ant', 'My antenna (e.g. EFHW)')
         self._entry(t, 'chat_pwr', 'My power (e.g. 100W)', width=8)
@@ -1843,16 +1888,16 @@ class SettingsDialog:
         # ---- online ----
         t = self.t_on
         tk.Label(t, text='QRZ.com (full lookups need a QRZ XML subscription)', bg=BG, fg=ACC,
-                 font=(UI, -16)).pack(anchor='w', padx=10, pady=(8, 0))
+                 font=F(-16)).pack(anchor='w', padx=10, pady=(8, 0))
         self._entry(t, 'qrz_user', 'QRZ username')
         self._entry(t, 'qrz_pass', 'QRZ password', show='*')
         self._entry(t, 'qrz_logbook_key', 'QRZ Logbook API key', show='*')
         tk.Label(t, text='HamQTH.com (free lookups - fallback if no QRZ)', bg=BG, fg=ACC,
-                 font=(UI, -16)).pack(anchor='w', padx=10, pady=(8, 0))
+                 font=F(-16)).pack(anchor='w', padx=10, pady=(8, 0))
         self._entry(t, 'hamqth_user', 'HamQTH username')
         self._entry(t, 'hamqth_pass', 'HamQTH password', show='*')
         tk.Label(t, text='LoTW (Logbook of the World)', bg=BG, fg=ACC,
-                 font=(UI, -16)).pack(anchor='w', padx=10, pady=(8, 0))
+                 font=F(-16)).pack(anchor='w', padx=10, pady=(8, 0))
         self._entry(t, 'lotw_user', 'LoTW username')
         self._entry(t, 'lotw_pass', 'LoTW password', show='*')
         r = self._row(t, 'TQSL program')
@@ -1866,11 +1911,11 @@ class SettingsDialog:
         r = tk.Frame(t, bg=BG)
         r.pack(fill='x', padx=10, pady=6)
         ttk.Button(r, text='Test lookup (W1AW)', command=self._test_lookup).pack(side='left')
-        self.lbl_on = tk.Label(r, text='', bg=BG, fg=ACC, font=(UI, -16))
+        self.lbl_on = tk.Label(r, text='', bg=BG, fg=ACC, font=F(-16))
         self.lbl_on.pack(side='left', padx=8)
         tk.Label(t, text='Passwords go in the Windows Credential Manager (or config.json on this PC if there '
                          'is no credential store).', bg=BG, fg=DIM,
-                 font=(UI, -16)).pack(anchor='w', padx=10)
+                 font=F(-16)).pack(anchor='w', padx=10)
 
         bf = tk.Frame(w, bg=BG)
         bf.pack(fill='x', pady=(0, 10))
@@ -1892,7 +1937,7 @@ class SettingsDialog:
     def _row(self, parent, label):
         r = tk.Frame(parent, bg=BG)
         r.pack(fill='x', padx=10, pady=3)
-        tk.Label(r, text=label, bg=BG, fg=FG, width=32, anchor='w', font=(UI, -16)).pack(side='left')
+        tk.Label(r, text=label, bg=BG, fg=FG, width=32, anchor='w', font=F(-16)).pack(side='left')
         return r
 
     def _entry(self, parent, key, label, width=40, show=''):
@@ -2185,9 +2230,9 @@ class HelpWindow:
         w.title(f'ZBM2 CW Tool {__version__} - Quick start')
         w.configure(bg=BG)
         w.geometry('820x620')
-        t = tk.Text(w, bg='#000000', fg=FG, wrap='word', font=(UI, -16), relief='flat', padx=14, pady=10)
+        t = tk.Text(w, bg='#000000', fg=FG, wrap='word', font=F(-16), relief='flat', padx=14, pady=10)
         t.pack(fill='both', expand=True)
-        t.tag_configure('h', foreground=BG, background=ACC, font=(UI, -18))
+        t.tag_configure('h', foreground=BG, background=ACC, font=F(-18))
         t.tag_configure('dim', foreground=DIM)
         for head, lines in QUICK_START:
             t.insert('end', f' {head} ', 'h')
@@ -2204,6 +2249,8 @@ class HelpWindow:
             'https://github.com/ko6ejv/zbm2-cw-tool#readme')).pack(side='left', padx=8)
         if app is not None:
             ttk.Button(bar, text='Check for updates', command=lambda: app.check_updates()).pack(side='left', padx=8)
+        if app is not None:
+            ttk.Button(bar, text='Take the tour', command=lambda: (w.destroy(), app.single('tour', lambda: TourWindow(app)))).pack(side='left', padx=8)
         ttk.Button(bar, text="What's new", command=lambda: app.single('whatsnew', lambda: WhatsNewWindow(root))
                    if app is not None else WhatsNewWindow(root)).pack(side='left', padx=8)
         ttk.Button(bar, text='Close', command=w.destroy).pack(side='right', padx=8)
@@ -2230,9 +2277,9 @@ class WhatsNewWindow:
         w.configure(bg=BG)
         w.geometry('720x480')
         w.transient(root)
-        t = tk.Text(w, bg='#000000', fg=FG, wrap='word', font=(UI, -16), relief='flat', padx=14, pady=10)
+        t = tk.Text(w, bg='#000000', fg=FG, wrap='word', font=F(-16), relief='flat', padx=14, pady=10)
         t.pack(fill='both', expand=True)
-        t.tag_configure('h', foreground=BG, background=ACC, font=(UI, -18))
+        t.tag_configure('h', foreground=BG, background=ACC, font=F(-18))
         t.tag_configure('b', foreground=ACC)
         if not items:
             t.insert('end', f'You are on {__version__}.\n')
@@ -2277,7 +2324,7 @@ class SetupWizard:
             tk.Label(top, image=app._logo, bg=BG).pack(side='left')
         except Exception:
             pass
-        self.lbl_steps = tk.Label(top, bg=BG, fg=DIM, font=(UI, -16), justify='left', wraplength=640)
+        self.lbl_steps = tk.Label(top, bg=BG, fg=DIM, font=F(-16), justify='left', wraplength=640)
         self.lbl_steps.pack(side='left', padx=12)
         self.body = tk.Frame(w, bg=BG)
         self.body.pack(fill='both', expand=True, padx=20, pady=10)
@@ -2296,11 +2343,11 @@ class SetupWizard:
 
     # ---------- helpers ----------
     def h1(self, t):
-        tk.Label(self.body, text=f' {t.upper()} ', bg=ACC, fg=BG, font=(PIX, -16), wraplength=760,
+        tk.Label(self.body, text=f' {t.upper()} ', bg=ACC, fg=BG, font=F(-16), wraplength=760,
                  justify='left').pack(anchor='w', pady=(0, 10))
 
     def p(self, t, fg=DIM, size=10):
-        tk.Label(self.body, text=t, bg=BG, fg=fg, font=(UI, -16), justify='left',
+        tk.Label(self.body, text=t, bg=BG, fg=fg, font=F(-16), justify='left',
                  wraplength=700).pack(anchor='w', pady=(2, 6))
 
     def field(self, key, label, hint='', width=20, values=None):
@@ -2308,17 +2355,17 @@ class SetupWizard:
             width = min(width, 26)           # leave room for the hint on small screens
         r = tk.Frame(self.body, bg=BG)
         r.pack(fill='x', pady=4)
-        tk.Label(r, text=label, bg=BG, fg=FG, width=22, anchor='w', font=(UI, -16)).pack(side='left')
+        tk.Label(r, text=label, bg=BG, fg=FG, width=22, anchor='w', font=F(-16)).pack(side='left')
         var = self.v.get(key) or tk.StringVar(value=str(self.c.get(key, '')))
         self.v[key] = var
         if values is not None:
             wdg = ttk.Combobox(r, textvariable=var, values=values, width=width, state='readonly')
         else:
             wdg = tk.Entry(r, textvariable=var, bg=PANEL, fg=FG, insertbackground=FG, relief='flat',
-                           width=width, font=(UI, -16), show='*' if 'pass' in key else '')
+                           width=width, font=F(-16), show='*' if 'pass' in key else '')
         wdg.pack(side='left', ipady=3)
         if hint:
-            tk.Label(r, text=hint, bg=BG, fg=DIM, font=(UI, -16)).pack(side='left', padx=8)
+            tk.Label(r, text=hint, bg=BG, fg=DIM, font=F(-16)).pack(side='left', padx=8)
         return wdg
 
     def _sync(self):
@@ -2436,7 +2483,7 @@ class SetupWizard:
         self.h1('What radio do you have?')
         r = tk.Frame(self.body, bg=BG)
         r.pack(fill='x', pady=(0, 6))
-        tk.Label(r, text='Your radio', bg=BG, fg=FG, width=22, anchor='w', font=(UI, -16)).pack(side='left')
+        tk.Label(r, text='Your radio', bg=BG, fg=FG, width=22, anchor='w', font=F(-16)).pack(side='left')
         self.v_radio = getattr(self, 'v_radio', tk.StringVar(value=self.c.get('radio') or RAD.OTHER))
         cbr = ttk.Combobox(r, textvariable=self.v_radio, values=list(RAD.RADIOS) + [RAD.OTHER], width=28,
                            state='readonly')
@@ -2451,9 +2498,9 @@ class SetupWizard:
             f.pack(fill='x', pady=4)
             tk.Radiobutton(f, variable=self.v_prof, value=key, text=pr['title'], bg=PANEL, fg=FG,
                            selectcolor=BG, activebackground=PANEL, activeforeground=ACC,
-                           font=(UI, -16), anchor='w').pack(fill='x', padx=8, pady=(6, 0))
+                           font=F(-16), anchor='w').pack(fill='x', padx=8, pady=(6, 0))
             tk.Label(f, text=pr['sub'], bg=PANEL, fg=DIM, justify='left',
-                     font=(UI, -16)).pack(anchor='w', padx=34, pady=(0, 6))
+                     font=F(-16)).pack(anchor='w', padx=34, pady=(0, 6))
 
     def check1(self):
         import radios as RAD
@@ -2495,7 +2542,7 @@ class SetupWizard:
             have = hamlibupd.installed_version(RC.find_hamlib_bin(self.c.get('hamlib_dir', '')))
             if need and have and hamlibupd.vtuple(have) < hamlibupd.vtuple(need):
                 self.p(f'[!!] Your Hamlib is {have}; this radio needs {need} or newer.', TX, 11)
-                self.lbl_hl = tk.Label(self.body, text='', bg=BG, fg=ACC, font=(UI, -16), anchor='w')
+                self.lbl_hl = tk.Label(self.body, text='', bg=BG, fg=ACC, font=F(-16), anchor='w')
                 bu = ttk.Button(self.body, text='Update Hamlib now', command=lambda: self._install_hamlib(bu))
                 bu.pack(anchor='w', pady=4)
                 self.lbl_hl.pack(anchor='w')
@@ -2515,7 +2562,7 @@ class SetupWizard:
                 self.p('[!!] Hamlib isn\'t installed. It\'s the free radio-control program most ham software uses. '
                        'Press Install Hamlib now (downloads the official release, about 3 MB on Windows; on Linux '
                        'it is built, about 15 minutes on a Raspberry Pi).', TX, 11)
-                self.lbl_hl = tk.Label(self.body, text='', bg=BG, fg=ACC, font=(UI, -16), anchor='w')
+                self.lbl_hl = tk.Label(self.body, text='', bg=BG, fg=ACC, font=F(-16), anchor='w')
                 bi = ttk.Button(self.body, text='Install Hamlib now', command=lambda: self._install_hamlib(bi))
                 bi.pack(anchor='w', pady=4)
                 self.lbl_hl.pack(anchor='w')
@@ -2528,10 +2575,10 @@ class SetupWizard:
                 r = tk.Frame(self.body, bg=BG)
                 r.pack(fill='x', pady=4)
                 tk.Label(r, text='Your radio', bg=BG, fg=FG, width=22, anchor='w',
-                         font=(UI, -16)).pack(side='left')
+                         font=F(-16)).pack(side='left')
                 self.v_find = tk.StringVar()
                 ef = tk.Entry(r, textvariable=self.v_find, bg=PANEL, fg=FG, insertbackground=FG,
-                              relief='flat', width=10, font=(UI, -16))
+                              relief='flat', width=10, font=F(-16))
                 ef.pack(side='left', ipady=3)
                 self.v_model = tk.StringVar(value=cur)
                 cb = ttk.Combobox(r, textvariable=self.v_model, values=labels, width=36, state='readonly')
@@ -2545,7 +2592,7 @@ class SetupWizard:
                         self.v_model.set(vals[0])
                 ef.bind('<KeyRelease>', filt)
                 tk.Label(self.body, text='Type part of the model (FTX, 991, 7300) to search.', bg=BG, fg=DIM,
-                         font=(UI, -16)).pack(anchor='w', padx=4)
+                         font=F(-16)).pack(anchor='w', padx=4)
             self.field('cat_port', 'Radio\'s COM port', 'Yaesu shows two: pick "Enhanced"', 40, ports)
             self.field('cat_baud', 'Speed (baud)', 'must match the radio\'s CAT RATE menu', 10,
                        ['4800', '9600', '19200', '38400', '115200'])
@@ -2598,15 +2645,15 @@ class SetupWizard:
                'Windows Sound settings (or the radio\'s USB OUT level menu). If it says low, turn it up.')
         self.cv = tk.Canvas(self.body, width=600, height=26, bg='#000000', highlightthickness=0)
         self.cv.pack(anchor='w', pady=6)
-        self.lbl_l = tk.Label(self.body, text='', bg=BG, fg=FG, font=(UI, -16))
+        self.lbl_l = tk.Label(self.body, text='', bg=BG, fg=FG, font=F(-16))
         self.lbl_l.pack(anchor='w')
         ttk.Button(self.body, text='Open Windows Sound settings',
                    command=lambda: os.system('start mmsys.cpl') if os.name == 'nt' else None).pack(anchor='w', pady=4)
         tk.Label(self.body, text='What we\'re hearing:', bg=BG, fg=DIM).pack(anchor='w', pady=(10, 0))
-        self.lbl_rx = tk.Label(self.body, text='', bg='#000000', fg=RX, font=(UI, -24),
+        self.lbl_rx = tk.Label(self.body, text='', bg='#000000', fg=RX, font=F(-24),
                                anchor='w', width=60, height=3, justify='left', wraplength=680)
         self.lbl_rx.pack(anchor='w')
-        self.lbl_w = tk.Label(self.body, text='', bg=BG, fg=ACC, font=(UI, -16))
+        self.lbl_w = tk.Label(self.body, text='', bg=BG, fg=ACC, font=F(-16))
         self.lbl_w.pack(anchor='w', pady=4)
         self.app.last_rx = ''
         self._polling = True
@@ -2642,7 +2689,7 @@ class SetupWizard:
                '  *  Listen first and send "QRL?" - make sure nobody is using it.', FG, 11)
         self.v_ok = tk.BooleanVar(value=False)
         tk.Checkbutton(self.body, text='Yes - antenna connected and the frequency is clear', variable=self.v_ok,
-                       bg=BG, fg=ACC, selectcolor=BG, activebackground=BG, font=(UI, -16),
+                       bg=BG, fg=ACC, selectcolor=BG, activebackground=BG, font=F(-16),
                        command=self._ok_changed).pack(anchor='w', pady=6)
         r = tk.Frame(self.body, bg=BG)
         r.pack(anchor='w', pady=6)
@@ -2659,7 +2706,7 @@ class SetupWizard:
             self.v['tx_drive'] = self.v.get('tx_drive') or tk.IntVar(value=int(self.c['tx_drive']))
             rr = tk.Frame(self.body, bg=BG)
             rr.pack(anchor='w')
-            tk.Label(rr, text='Drive', bg=BG, fg=FG, font=(UI, -16)).pack(side='left')
+            tk.Label(rr, text='Drive', bg=BG, fg=FG, font=F(-16)).pack(side='left')
             tk.Scale(rr, from_=0, to=100, orient='horizontal', variable=self.v['tx_drive'], length=320,
                      bg=BG, fg=FG, troughcolor=PANEL, highlightthickness=0,
                      command=lambda _v: self._live_drive()).pack(side='left', padx=8)
@@ -2667,7 +2714,7 @@ class SetupWizard:
             self.p('The radio\'s own keyer sends this. Turn break-in (BK-IN) ON so it transmits by itself. '
                    'If you get "rig rejected send_morse", open Advanced setup -> CW Keying and choose '
                    'Serial or Audio.')
-        self.lbl_tx = tk.Label(self.body, text='', bg=BG, fg=TX, font=(UI, -16))
+        self.lbl_tx = tk.Label(self.body, text='', bg=BG, fg=TX, font=F(-16))
         self.lbl_tx.pack(anchor='w', pady=6)
 
     def _ok_changed(self):
@@ -2717,7 +2764,7 @@ class SetupWizard:
                'R = sent, TU = logged). You\'ll learn them without trying.', FG, 11)
         self.v['earcons_on'] = self.v.get('earcons_on') or tk.BooleanVar(value=self.c.get('earcons_on', True))
         tk.Checkbutton(self.body, text='Yes, play Morse earcons', variable=self.v['earcons_on'], bg=BG, fg=ACC,
-                       selectcolor=BG, activebackground=BG, font=(UI, -16)).pack(anchor='w')
+                       selectcolor=BG, activebackground=BG, font=F(-16)).pack(anchor='w')
 
     # ---------- step 6: done ----------
     def step6(self):
@@ -2754,6 +2801,137 @@ class SetupWizard:
         self.app._refresh_station()
         self.app._refresh_suggestion(force=True)
         self.close()
+        if not self.app.cfg.get('tour_done'):
+            self.app.root.after(600, lambda: self.app.single('tour', lambda: TourWindow(self.app)))
+
+
+class TourWindow:
+    """Quick guided tour: one screen area at a time, outlined in amber. Skip any time."""
+
+    def steps(self):
+        a = self.app
+        return [
+            (a.lbl_freq, 'Your radio', 'This big number is the frequency your radio is on. '
+             'Pick a band in the BAND list (top right) and the radio jumps to the start of your CW privileges.'),
+            (a.spec, 'Who is out there', 'Every bump is a signal. Click one to listen to that station. '
+             'Their callsign appears above the bump once we have copied it in full.'),
+            (a._meter, 'How fast', 'THEIR SPEED is how fast they send. With "Match their speed" ticked, '
+             'you answer at the same speed. QRM / QSB here means interference or fading.'),
+            (a._heard_box, 'Who you are listening to', 'The station we are locked on: callsign, tone and speed.'),
+            (a.txt, 'What they send', 'Their Morse, typed out letter by letter as it comes in.'),
+            (a.engf, 'What it means', 'PLAIN ENGLISH explains the shorthand: "5NN" = "your signal is perfect", '
+             '"73" = "best wishes".'),
+            (a._right, 'About them', 'Callsign, signal report, name and location fill in by themselves. '
+             'Click a box to fix anything.'),
+            (a._sug, 'Your reply', 'NEXT is the reply we suggest. Press F1 (or SEND) to send it. '
+             'Esc stops sending immediately.'),
+            (a._qso_btns, 'Save the contact', 'When you are done, press LOG (Ctrl+L). NEW starts the next contact.'),
+            (a.btn_help, 'Help is always here', 'HELP has a one-page guide. Hover the mouse over anything for a '
+             'short explanation. Try SIM first: practice stations answer you and nothing goes on the air.'),
+        ]
+
+    def __init__(self, app):
+        self.app, self.i = app, 0
+        self.st = self.steps()
+        r = app.root
+        self.frame = []
+        for _ in range(4):                       # amber outline around the step's area
+            t = tk.Toplevel(r)
+            t.overrideredirect(True)
+            t.configure(bg=ACC)
+            try:
+                t.attributes('-topmost', True)
+            except tk.TclError:
+                pass
+            self.frame.append(t)
+        w = self.w = tk.Toplevel(r)
+        w.title('Quick tour - ZBM2 CW Tool')
+        w.configure(bg=BG, highlightthickness=3, highlightbackground=ACC)
+        w.transient(r)
+        try:
+            w.attributes('-topmost', True)
+        except tk.TclError:
+            pass
+        self.l_n = tk.Label(w, bg=BG, fg=DIM, font=F(-16), anchor='w')
+        self.l_n.pack(fill='x', padx=16, pady=(12, 0))
+        self.l_h = tk.Label(w, bg=ACC, fg=BG, font=F(-24), anchor='w', padx=8)
+        self.l_h.pack(fill='x', padx=16, pady=(4, 8))
+        self.l_t = tk.Label(w, bg=BG, fg=FG, font=F(-20), justify='left', anchor='w', wraplength=560)
+        self.l_t.pack(fill='x', padx=16)
+        bar = tk.Frame(w, bg=BG)
+        bar.pack(fill='x', padx=16, pady=14)
+        self.v_never = tk.BooleanVar(value=True)
+        ttk.Checkbutton(bar, text="Don't show again", variable=self.v_never).pack(side='left')
+        ttk.Button(bar, text='Skip tour', command=self.close).pack(side='left', padx=(16, 0))
+        self.b_next = ttk.Button(bar, text='Next  >', style='Send.TButton', command=self.next)
+        self.b_next.pack(side='right')
+        self.b_back = ttk.Button(bar, text='<  Back', command=self.back)
+        self.b_back.pack(side='right', padx=8)
+        w.bind('<Right>', lambda e: self.next())
+        w.bind('<Return>', lambda e: self.next())
+        w.bind('<Left>', lambda e: self.back())
+        w.bind('<Escape>', lambda e: self.close())
+        w.protocol('WM_DELETE_WINDOW', self.close)
+        self.app.nb.select(0)
+        r.after(50, self.show)
+
+    def show(self):
+        try:
+            if not self.w.winfo_exists():
+                return
+        except tk.TclError:
+            return
+        tgt, head, text = self.st[self.i]
+        self.l_n.config(text=f'Quick tour  {self.i + 1} of {len(self.st)}   (Esc or Skip tour to close)')
+        self.l_h.config(text=head)
+        self.l_t.config(text=text, wraplength=int(560 * __import__('ui_theme').SCALE))
+        self.b_back.state(['disabled'] if self.i == 0 else ['!disabled'])
+        self.b_next.config(text='Done' if self.i == len(self.st) - 1 else 'Next  >')
+        self.app.root.update_idletasks()
+        try:
+            x, y = tgt.winfo_rootx(), tgt.winfo_rooty()
+            ww, hh = max(tgt.winfo_width(), 20), max(tgt.winfo_height(), 20)
+        except tk.TclError:
+            return
+        b = 4
+        for t, g in zip(self.frame, ((ww + 2 * b, b, x - b, y - b), (ww + 2 * b, b, x - b, y + hh),
+                                     (b, hh, x - b, y), (b, hh, x + ww, y))):
+            t.geometry(f'{g[0]}x{g[1]}+{g[2]}+{g[3]}')
+            t.lift()
+        # card beside the area: below it if there's room, else above
+        self.w.update_idletasks()
+        cw, ch = self.w.winfo_reqwidth(), self.w.winfo_reqheight()
+        sw, sh = self.w.winfo_screenwidth(), self.w.winfo_screenheight()
+        cx = min(max(0, x + ww // 2 - cw // 2), sw - cw)
+        cy = y + hh + 16 if y + hh + 16 + ch < sh else max(0, y - ch - 16)
+        if hh > sh * 0.5:                         # tall area: put the card inside it, centred
+            cy = y + hh // 2 - ch // 2
+        self.w.geometry(f'+{cx}+{cy}')
+        self.w.lift()
+
+    def next(self):
+        if self.i >= len(self.st) - 1:
+            return self.close()
+        self.i += 1
+        self.show()
+
+    def back(self):
+        if self.i:
+            self.i -= 1
+            self.show()
+
+    def close(self):
+        if self.v_never.get():
+            self.app.cfg['tour_done'] = True
+            try:
+                save_cfg(self.app.cfg)
+            except Exception:
+                pass
+        for t in self.frame + [self.w]:
+            try:
+                t.destroy()
+            except tk.TclError:
+                pass
 
 
 def main():

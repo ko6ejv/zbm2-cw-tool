@@ -32,7 +32,8 @@ DEFAULTS = {
     'tx_drive': 50, 'sidetone': False, 'sidetone_out': '',
     'ptt_lead_ms': 100, 'ptt_tail_ms': 50, 'hamlib_ptt': 'RIG',
     'setup_done': False, 'profile': '', 'seen_version': '',
-    'expert_mode': False,                  # operator sends with own paddle/keyer; app decodes + logs, never keys
+    'expert_mode': False, 'tour_done': False,
+    'text_size': 1.0,                      # extra text size on top of window scaling: 1, 1.25, 1.5                  # operator sends with own paddle/keyer; app decodes + logs, never keys
     'tone': 700, 'auto_tone': True, 'spec_span': 600, 'plain_english': True,
     # speed
     'turbo': False, 'turbo_wpm': 35,

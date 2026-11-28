@@ -1,6 +1,6 @@
 """Live dits and dahs drawn on the spectrum, with letters above (orange RX, red TX)."""
 from morse import code_for
-from ui_theme import UI
+from ui_theme import UI, px, F
 
 
 class MorseStrip:
@@ -9,12 +9,18 @@ class MorseStrip:
     TX is played out at our sending speed."""
     RXC, TXC = '#ff8c00', '#ff3c00'
 
+    def rescale(self):
+        k = __import__('ui_theme').SCALE
+        b = (24, 35) if self.compact else (30, 44)             # letter / element rows (below the Hz scale)
+        self.ly, self.dy = int(b[0] * k), int(b[1] * k)
+
     def __init__(self, root, spec, compact):
         self.root, self.c = root, spec
         self.SW = 200 if compact else 300                  # strip width (px), right edge of the spectrum
         self.u = 4 if compact else 5                       # pixels per dit
-        self.ly, self.dy = (24, 35) if compact else (30, 44)   # letter / element rows (below the Hz scale)
-        self.fs = -12 if compact else -15
+        self.compact = compact
+        self.rescale()
+        self.font = F(-12 if compact else -15, 'bold')
         self.els, self.lets = [], []                       # (x, w, dah, col) / (xc, ch, col)
         self.x, self.pend, self.pend_x, self.pend_col = 0, '', 0, self.RXC
         self.last = 0.0
@@ -74,7 +80,7 @@ class MorseStrip:
         for xc, ch, col in self.lets:
             X = x0 + xc - off
             if X >= x0:
-                c.create_text(X, self.ly, text=ch, fill=col, font=(UI, self.fs, 'bold'), tags='ms')
+                c.create_text(X, self.ly, text=ch, fill=col, font=self.font, tags='ms')
         c.tag_raise('ms')
 
     def _idle(self):

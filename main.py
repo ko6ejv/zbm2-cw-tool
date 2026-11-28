@@ -5,7 +5,7 @@ import threading
 import time
 import tkinter as tk
 
-from ui_theme import BG, ACC, FG, UI, RES, load_fonts
+from ui_theme import BG, ACC, FG, UI, px, F, RES, load_fonts
 
 BOOT = ['ZBM2 CW TOOL', '(C) ZBM2 INDUSTRIES', '',
         'Memory test .......... 640K OK', 'Loading DSP engine ....',
@@ -78,9 +78,9 @@ def main():
         splash.logo = logo
     except tk.TclError:
         pass
-    txt = tk.Label(splash, text='', bg=BG, fg=ACC, font=(UI, -24), justify='left', anchor='w', width=36)
+    txt = tk.Label(splash, text='', bg=BG, fg=ACC, font=F(-24), justify='left', anchor='w', width=36)
     txt.pack()
-    cur = tk.Label(splash, text='_', bg=BG, fg=FG, font=(UI, -24))
+    cur = tk.Label(splash, text='_', bg=BG, fg=FG, font=F(-24))
     cur.pack(anchor='w')
     root.update()
     _diagnostics(root)

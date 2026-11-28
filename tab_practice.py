@@ -5,7 +5,7 @@ from tkinter import ttk
 from decoder import CWDecoder
 from practice import DRILLS, FistGrader, SerialKeyInput
 from rigcontrol import list_com_ports
-from ui_theme import BG, PANEL, FG, DIM, ACC, RX, TX, UI, Tip
+from ui_theme import BG, PANEL, FG, DIM, ACC, RX, TX, UI, px, F, Tip
 
 
 def ct_title(sc):
@@ -23,7 +23,7 @@ class PracticeTab:
 
         top = tk.Frame(parent, bg=PANEL)
         top.pack(fill='x', pady=(6, 0))
-        tk.Label(top, text=' MY FIST ', bg=ACC, fg=BG, font=(UI, -16)).pack(side='left', padx=(0, 8))
+        tk.Label(top, text=' MY FIST ', bg=ACC, fg=BG, font=F(-16)).pack(side='left', padx=(0, 8))
         self.v_src = tk.StringVar(value=self.cfg.get('key_input', 'audio'))
         for val, lbl, tip in (
                 ('audio', 'Hear my sidetone (radio audio / mic)',
@@ -34,7 +34,7 @@ class PracticeTab:
                  'Most accurate: wire your straight key (or keyer output) between RTS and CTS (or DTR and DSR) '
                  'of a USB-serial adapter.')):
             rb = tk.Radiobutton(top, text=lbl, variable=self.v_src, value=val, bg=PANEL, fg=FG, selectcolor=BG,
-                                activebackground=PANEL, font=(UI, -16), command=self._src_changed)
+                                activebackground=PANEL, font=F(-16), command=self._src_changed)
             rb.pack(side='left', padx=6)
             Tip(rb, tip)
         self.v_port = tk.StringVar(value=self.cfg.get('key_input_port', 'COM9'))
@@ -47,8 +47,8 @@ class PracticeTab:
 
         drill = tk.Frame(parent, bg=BG)
         drill.pack(fill='x', pady=(10, 0))
-        tk.Label(drill, text='SEND THIS:', bg=BG, fg=DIM, font=(UI, -16)).pack(anchor='w')
-        self.lbl_target = tk.Label(drill, text='', bg=BG, fg=ACC, font=(UI, -32), anchor='w')
+        tk.Label(drill, text='SEND THIS:', bg=BG, fg=DIM, font=F(-16)).pack(anchor='w')
+        self.lbl_target = tk.Label(drill, text='', bg=BG, fg=ACC, font=F(-32), anchor='w')
         self.lbl_target.pack(fill='x')
         btns = tk.Frame(drill, bg=BG)
         btns.pack(fill='x', pady=4)
@@ -56,12 +56,12 @@ class PracticeTab:
         self.b_start.pack(side='left')
         ttk.Button(btns, text='NEXT DRILL', command=self.next_drill).pack(side='left', padx=6)
         ttk.Button(btns, text='CLEAR', command=self.clear).pack(side='left')
-        self.lbl_hint = tk.Label(btns, text='', bg=BG, fg=DIM, font=(UI, -16))
+        self.lbl_hint = tk.Label(btns, text='', bg=BG, fg=DIM, font=F(-16))
         self.lbl_hint.pack(side='left', padx=10)
 
-        tk.Label(parent, text='YOU SENT (what a decoder hears):', bg=BG, fg=DIM, font=(UI, -16),
+        tk.Label(parent, text='YOU SENT (what a decoder hears):', bg=BG, fg=DIM, font=F(-16),
                  anchor='w').pack(fill='x', pady=(8, 0))
-        self.sent = tk.Text(parent, bg='#000000', fg=RX, font=(UI, -24), height=3, wrap='word', relief='flat',
+        self.sent = tk.Text(parent, bg='#000000', fg=RX, font=F(-24), height=3, wrap='word', relief='flat',
                             padx=8, highlightthickness=1, highlightbackground=DIM)
         self.sent.pack(fill='x')
         self.sent.bind('<Key>', lambda e: 'break')
@@ -71,17 +71,17 @@ class PracticeTab:
         self._build_sim(parent)
         sc = tk.Frame(res, bg=PANEL, padx=16, pady=8)
         sc.pack(side='left', fill='y')
-        tk.Label(sc, text='FIST SCORE', bg=PANEL, fg=DIM, font=(UI, -16)).pack()
-        self.lbl_score = tk.Label(sc, text='--', bg=PANEL, fg=ACC, font=(UI, -48), width=4)
+        tk.Label(sc, text='FIST SCORE', bg=PANEL, fg=DIM, font=F(-16)).pack()
+        self.lbl_score = tk.Label(sc, text='--', bg=PANEL, fg=ACC, font=F(-48), width=4)
         self.lbl_score.pack()
-        self.lbl_acc = tk.Label(sc, text='', bg=PANEL, fg=FG, font=(UI, -16))
+        self.lbl_acc = tk.Label(sc, text='', bg=PANEL, fg=FG, font=F(-16))
         self.lbl_acc.pack()
-        self.lbl_stats = tk.Label(res, text='', bg='#000000', fg=FG, font=(UI, -16), justify='left', anchor='nw',
+        self.lbl_stats = tk.Label(res, text='', bg='#000000', fg=FG, font=F(-16), justify='left', anchor='nw',
                                   padx=10, pady=8, highlightthickness=1, highlightbackground=DIM, width=48)
         self.lbl_stats.pack(side='left', fill='both', padx=8)
         Tip(self.lbl_stats, 'Standard Morse timing: a dah is 3 dits long; the gap inside a letter is 1 dit, '
                             'between letters 3 dits, between words 7 dits.')
-        self.lbl_tips = tk.Label(res, text='', bg=BG, fg=ACC, font=(UI, -16), justify='left', anchor='nw',
+        self.lbl_tips = tk.Label(res, text='', bg=BG, fg=ACC, font=F(-16), justify='left', anchor='nw',
                                  wraplength=420)
         self.lbl_tips.pack(side='left', fill='both', expand=True)
         self._show_drill()
@@ -93,22 +93,22 @@ class PracticeTab:
         from simulator import Simulator
         f = tk.Frame(parent, bg=PANEL)
         f.pack(fill='x', side='bottom', pady=(8, 0))
-        tk.Label(f, text=' PRACTICE QSO (SIMULATOR) ', bg=ACC, fg=BG, font=(UI, -16)).grid(row=0, column=0,
+        tk.Label(f, text=' PRACTICE QSO (SIMULATOR) ', bg=ACC, fg=BG, font=F(-16)).grid(row=0, column=0,
                                                                                          columnspan=8, sticky='w')
         tk.Label(f, text='Simulated stations answer you through your speakers - make full contacts in the QSO, '
                          'CHAT and CONTEST tabs without going on the air.', bg=PANEL, fg=DIM,
-                 font=(UI, -16)).grid(row=1, column=0, columnspan=8, sticky='w', padx=6)
+                 font=F(-16)).grid(row=1, column=0, columnspan=8, sticky='w', padx=6)
         c = self.cfg
         self.sc_map = Simulator.SCENARIOS
         self.v_sc = tk.StringVar(value=self.sc_map.get(c['sim_scenario'], self.sc_map['answer']))
         ttk.Combobox(f, textvariable=self.v_sc, values=list(self.sc_map.values()), width=40,
                      state='readonly').grid(row=2, column=0, padx=6, pady=6, sticky='w')
         self.v_swpm = tk.IntVar(value=c['sim_wpm'])
-        tk.Label(f, text='their WPM', bg=PANEL, fg=FG, font=(UI, -16)).grid(row=2, column=1)
+        tk.Label(f, text='their WPM', bg=PANEL, fg=FG, font=F(-16)).grid(row=2, column=1)
         tk.Spinbox(f, from_=5, to=40, width=3, textvariable=self.v_swpm, bg=BG, fg=FG,
                    buttonbackground=BG, relief='flat').grid(row=2, column=2)
         self.v_sig = tk.StringVar(value={20: 'strong', 12: 'medium', 7: 'weak'}.get(int(c['sim_snr']), 'medium'))
-        tk.Label(f, text='signal', bg=PANEL, fg=FG, font=(UI, -16)).grid(row=2, column=3, padx=(10, 2))
+        tk.Label(f, text='signal', bg=PANEL, fg=FG, font=F(-16)).grid(row=2, column=3, padx=(10, 2))
         ttk.Combobox(f, textvariable=self.v_sig, values=['strong', 'medium', 'weak'], width=7,
                      state='readonly').grid(row=2, column=4)
         self.v_qsb = tk.BooleanVar(value=c['sim_qsb'])

@@ -5,7 +5,7 @@ from tkinter import ttk, filedialog
 
 import plain as PL
 from contest import ContestSession, TEMPLATES, band
-from ui_theme import BG, PANEL, FG, DIM, ACC, RX, TX, UI, Tip
+from ui_theme import BG, PANEL, FG, DIM, ACC, RX, TX, UI, px, F, Tip
 
 MY_KEYS = {'name': 'c_name', 'state': 'c_state', 'cls': 'c_cls', 'sec': 'c_sec', 'park': 'c_park', 'nr': 'c_nr'}
 
@@ -19,7 +19,7 @@ class ContestTab:
 
         top = tk.Frame(parent, bg=PANEL)
         top.pack(fill='x', pady=(6, 0))
-        tk.Label(top, text=' CONTEST ', bg=ACC, fg=BG, font=(UI, -16)).pack(side='left', padx=(0, 6))
+        tk.Label(top, text=' CONTEST ', bg=ACC, fg=BG, font=F(-16)).pack(side='left', padx=(0, 6))
         self.v_cid = tk.StringVar(value=TEMPLATES[self.cfg.get('contest_id', 'SST')]['title'])
         cb = ttk.Combobox(top, textvariable=self.v_cid, values=[t['title'] for t in TEMPLATES.values()],
                           state='readonly', width=34)
@@ -29,11 +29,11 @@ class ContestTab:
         for val, lbl, tip in (('run', 'RUN (I call CQ)', 'You call CQ and others answer you.'),
                               ('sp', 'S&P (I answer CQs)', 'Search & Pounce: tune around, answer people calling CQ.')):
             rb = tk.Radiobutton(top, text=lbl, variable=self.v_mode, value=val, bg=PANEL, fg=FG,
-                                selectcolor=BG, activebackground=PANEL, font=(UI, -16),
+                                selectcolor=BG, activebackground=PANEL, font=F(-16),
                                 command=self.mode_changed)
             rb.pack(side='left', padx=6)
             Tip(rb, tip)
-        self.lbl_blurb = tk.Label(parent, text='', bg=BG, fg=DIM, font=(UI, -16), anchor='w')
+        self.lbl_blurb = tk.Label(parent, text='', bg=BG, fg=DIM, font=F(-16), anchor='w')
         self.lbl_blurb.pack(fill='x')
 
         self.myf = tk.Frame(parent, bg=BG)
@@ -44,14 +44,14 @@ class ContestTab:
         # ESM line
         esm = tk.Frame(parent, bg=PANEL)
         esm.pack(fill='x', pady=(6, 0))
-        tk.Label(esm, text='ENTER>', bg=PANEL, fg=ACC, font=(UI, -16)).pack(side='left', padx=6)
-        self.lbl_act = tk.Label(esm, text='', bg=ACC, fg=BG, font=(UI, -16), padx=6)
+        tk.Label(esm, text='ENTER>', bg=PANEL, fg=ACC, font=F(-16)).pack(side='left', padx=6)
+        self.lbl_act = tk.Label(esm, text='', bg=ACC, fg=BG, font=F(-16), padx=6)
         self.lbl_act.pack(side='left')
-        self.lbl_send = tk.Label(esm, text='', bg=PANEL, fg=FG, font=(UI, -24), anchor='w')
+        self.lbl_send = tk.Label(esm, text='', bg=PANEL, fg=FG, font=F(-24), anchor='w')
         self.lbl_send.pack(side='left', fill='x', expand=True, padx=6)
         ttk.Button(esm, text='SEND  Enter/F1', style='Send.TButton', command=self.esm).pack(side='left', padx=4, pady=4)
         ttk.Button(esm, text='WIPE', command=self.wipe).pack(side='left', padx=(0, 6))
-        self.lbl_means = tk.Label(parent, text='', bg=BG, fg=DIM, font=(UI, -16), anchor='w', justify='left',
+        self.lbl_means = tk.Label(parent, text='', bg=BG, fg=DIM, font=F(-16), anchor='w', justify='left',
                                   wraplength=1100)
         self.lbl_means.pack(fill='x')
 
@@ -59,7 +59,7 @@ class ContestTab:
         mid.pack(fill='both', expand=True, pady=(6, 0))
         right = tk.Frame(mid, bg=BG)
         right.pack(side='right', fill='y', padx=(8, 0))
-        self.lbl_stats = tk.Label(right, text='', bg='#000000', fg=FG, font=(UI, -16), justify='left',
+        self.lbl_stats = tk.Label(right, text='', bg='#000000', fg=FG, font=F(-16), justify='left',
                                   anchor='nw', padx=8, pady=6, highlightthickness=1, highlightbackground=DIM,
                                   width=26)
         self.lbl_stats.pack(fill='x')
@@ -68,14 +68,14 @@ class ContestTab:
         Tip(right, 'Cabrillo is the file contests want you to submit after the event.')
         left = tk.Frame(mid, bg=BG)
         left.pack(side='left', fill='both', expand=True)
-        self.rx = tk.Text(left, bg='#000000', fg=RX, font=(UI, -16), height=4, wrap='word', relief='flat',
+        self.rx = tk.Text(left, bg='#000000', fg=RX, font=F(-16), height=4, wrap='word', relief='flat',
                           padx=6, highlightthickness=1, highlightbackground=DIM)
         self.rx.pack(fill='x')
         self.rx.bind('<Key>', lambda e: 'break')
         st = ttk.Style()
         st.configure('Log.Treeview', background='#000000', fieldbackground='#000000', foreground=FG,
-                     font=(UI, -16), rowheight=20)
-        st.configure('Log.Treeview.Heading', background=PANEL, foreground=DIM, font=(UI, -16))
+                     font=F(-16), rowheight=20)
+        st.configure('Log.Treeview.Heading', background=PANEL, foreground=DIM, font=F(-16))
         self.log = ttk.Treeview(left, columns=('utc', 'band', 'call', 'sent', 'rcvd'), show='headings',
                                 style='Log.Treeview', height=8)
         for c, w in (('utc', 150), ('band', 60), ('call', 120), ('sent', 160), ('rcvd', 200)):
@@ -107,15 +107,15 @@ class ContestTab:
         self.lbl_blurb.config(text=' ' + t['blurb'])
         for w in self.myf.winfo_children():
             w.destroy()
-        tk.Label(self.myf, text='MY EXCHANGE:', bg=BG, fg=DIM, font=(UI, -16)).pack(side='left')
+        tk.Label(self.myf, text='MY EXCHANGE:', bg=BG, fg=DIM, font=F(-16)).pack(side='left')
         prev = getattr(self, 'my_vars', {})
         self.my_vars = {}
         for k, lbl in t['my_fields']:
-            tk.Label(self.myf, text=lbl, bg=BG, fg=FG, font=(UI, -16)).pack(side='left', padx=(10, 4))
+            tk.Label(self.myf, text=lbl, bg=BG, fg=FG, font=F(-16)).pack(side='left', padx=(10, 4))
             default = (prev.get(k).get() if k in prev else '') or self.cfg.get(MY_KEYS[k], '') or \
                 (self.cfg.get('name', '').split()[0] if k == 'name' and self.cfg.get('name') else '')
             v = tk.StringVar(value=default)
-            e = tk.Entry(self.myf, textvariable=v, bg=PANEL, fg=FG, insertbackground=FG, font=(UI, -16),
+            e = tk.Entry(self.myf, textvariable=v, bg=PANEL, fg=FG, insertbackground=FG, font=F(-16),
                          relief='flat', width=10)
             e.pack(side='left')
             e.bind('<KeyRelease>', lambda ev: self._my_changed())
@@ -127,17 +127,17 @@ class ContestTab:
         for k, lbl in fields:
             col = tk.Frame(self.ef, bg=PANEL)
             col.pack(side='left', padx=6, pady=4)
-            tk.Label(col, text=lbl, bg=PANEL, fg=DIM, font=(UI, -16)).pack(anchor='w')
+            tk.Label(col, text=lbl, bg=PANEL, fg=DIM, font=F(-16)).pack(anchor='w')
             v = tk.StringVar()
             e = tk.Entry(col, textvariable=v, bg='#000000', fg=FG, insertbackground=FG,
-                         font=(UI, -32 if k == 'call' else -24), relief='flat', width=12 if k == 'call' else 8)
+                         font=F(-32 if k == 'call' else -24), relief='flat', width=12 if k == 'call' else 8)
             e.pack()
             e.bind('<Return>', lambda ev: self.esm())
             e.bind('<KeyRelease>', lambda ev, kk=k: self._edited(kk, ev))
             self.vars[k] = v
             if k == 'call':
                 self.call_entry = e
-        self.lbl_dupe = tk.Label(self.ef, text='', bg=PANEL, fg=TX, font=(UI, -24))
+        self.lbl_dupe = tk.Label(self.ef, text='', bg=PANEL, fg=TX, font=F(-24))
         self.lbl_dupe.pack(side='left', padx=10)
         self.typed = set()
         self.session = ContestSession(cid, self.cfg['call'], self.my_exch(),
