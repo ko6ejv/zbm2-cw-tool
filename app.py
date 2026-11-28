@@ -22,7 +22,7 @@ from endings import Ender
 from qcodes import define as qdefine
 
 from config import __version__, RES, load_cfg, save_cfg
-from ui_theme import (BG, PANEL, FG, DIM, ACC, RX, TX, UI, F, set_scale, load_fonts, apply_theme,
+from ui_theme import (BG, PANEL, FG, DIM, ACC, RX, TX, UI, F, caps, set_scale, load_fonts, apply_theme,
                       Tip, HELP)
 
 
@@ -413,7 +413,7 @@ class App:
         l_next = tk.Label(sug, text='NEXT>', bg=PANEL, fg=ACC, font=F(-16))
         l_next.pack(side='left', padx=8)
         Tip(l_next, HELP['next'])
-        self.v_sug = tk.StringVar()
+        self.v_sug = caps(tk.StringVar())
         self.ent_sug = tk.Entry(sug, textvariable=self.v_sug, bg='#000000', fg=FG, insertbackground=FG,
                                 font=F(-16), relief='flat')
         self.ent_sug.pack(side='left', fill='x', expand=True, ipady=6, padx=4, pady=6)
@@ -443,7 +443,7 @@ class App:
             self.root.bind(f'<Control-Key-{i + 2}>', lambda e, kk=kind: self.send_macro(kk))   # no-F-key keyboards
         free = tk.Frame(left, bg=BG)
         tk.Label(free, text='TYPE+ENTER>', bg=BG, fg=DIM, font=F(-16)).pack(side='left')
-        self.v_free = tk.StringVar()
+        self.v_free = caps(tk.StringVar())
         e = tk.Entry(free, textvariable=self.v_free, bg=PANEL, fg=FG, insertbackground=FG,
                      font=F(-16), relief='flat')
         e.pack(side='left', fill='x', expand=True, padx=6, ipady=4)
@@ -477,7 +477,7 @@ class App:
             lab = tk.Label(host, text=short[key] if C else lbl + ' [?]', bg=BG, fg=DIM, font=F(-16),
                            cursor='question_arrow', anchor='w')
             Tip(lab, HELP[key])
-            v = tk.StringVar()
+            v = caps(tk.StringVar())
             ent = tk.Entry(host, textvariable=v, bg=PANEL, fg=FG, insertbackground=FG,
                            font=F((-20 if C else -24) if key == 'call' else -16), relief='flat',
                            width=12 if C else 18)
@@ -608,6 +608,7 @@ class App:
     def send(self, text):
         if not self.eng.send(text, owner=self.current_tab()):
             return False
+        self.clear_banner('QSY')
         self.suggest_dirty = False
         return True
 
@@ -1098,6 +1099,11 @@ class App:
         self.lbl_rxcond.config(text=' '.join(on), bg=ACC if on else PANEL, fg=BG if on else ACC)
 
     def show_alert(self, al, play=True, preload=True):
+        if al.code == 'QSY':                    # TX block note: goes away by itself (QSY, next send, 20 s)
+            self._qsy_at = self.freq
+            if getattr(self, '_qsy_job', None):
+                self.root.after_cancel(self._qsy_job)
+            self._qsy_job = self.root.after(20000, lambda: self.clear_banner('QSY'))
         if al.code in self.COND_CODES:          # band trouble: small indicator, no banner, no inline tag
             self.rx_conds[al.code] = al
             self._show_rxcond()
@@ -1295,6 +1301,8 @@ class App:
             self.skim_rows = self._stable_calls(val)
             self._draw_callers()
         elif kind == 'rig':
+            if self.alert and self.alert.code == 'QSY' and self.freq != getattr(self, '_qsy_at', self.freq):
+                self.clear_banner('QSY')
             if self.rig_ok:
                 f = self.freq
                 self.lbl_freq.config(text=f'{f // 1000000}.{(f // 1000) % 1000:03d}.{(f % 1000) // 10:02d}')
@@ -1542,6 +1550,30 @@ class App:
         self.cfg['plain_english'] = on
         save_cfg(self.cfg)
 
+    def start_spot(self, call, hz):
+        """Picked a new station from SPOTS: start clean (offer to log a finished contact first)."""
+        call = (call or '').upper()
+        self.new_qso()                          # asks "Log it now?" if the last contact was finished
+        self._clear_all()
+        self.rx_conds.clear()
+        self._show_rxcond()
+        self.clear_banner()
+        q = self.qso
+        q._new_partner(call)
+        q.state = 'cq_heard'
+        q.freq = int(hz or 0)
+        self.user_edit.clear()
+        self._push_fields()
+        self._refresh_info()
+        self._refresh_suggestion(force=True)
+        self.sysmsg(f'NEW: {call}  {hz / 1e6:.4f} MHz (from SPOTS)' if hz else f'NEW: {call}')
+        t = self.tabs.get('contest')
+        if t is not None and getattr(t, 'session', None) is not None:
+            t.session.reset()
+            t.session.call = call
+            t.typed.clear() if hasattr(t, 'typed') else None
+            t.refresh()
+
     def _clear_all(self):
         """CLEAR: copy pane, plain-English pane and the ON FREQ callsign chips."""
         self.txt.delete('1.0', 'end')
@@ -1776,6 +1808,7 @@ class SpotsWindow:
             return
         s = self._rows[sel[0]]
         app = self.app
+        app.start_spot(s['call'], s['hz'])
         app.visited.add((s['call'].upper(), self.v_band.get()))
         self.tv.set(sel[0], 'mark', self.tv.set(sel[0], 'mark') or 'been there')
         if 'dupe' not in self.tv.item(sel[0], 'tags'):

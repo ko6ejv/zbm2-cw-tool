@@ -350,3 +350,38 @@ def test_spots_sorted_with_marks(app):
     assert [r[1] for r in rows] == ['W6XX', 'N0XYZ', 'K1ABC']           # by frequency
     assert rows[0][2] == 'LOGGED (dupe)' and rows[1][2] == 'been there' and rows[2][2] == ''
     assert not a._errors, a._errors
+
+
+
+def test_new_spot_clears_everything(app):
+    from alerts import Alert
+    a, root = app, app.root
+    a.txt.insert('end', 'OLD COPY TEXT'); a.ptxt.insert('end', 'old plain english')
+    a.qso._new_partner('W6XX'); a.qso.name = 'BOB'; a._push_fields()
+    a.show_alert(Alert(code='QRM', plain='x', action='a', reply='SRI QRM PSE RPT'))
+    a.start_spot('k1abc', 7031000)
+    pump(root, 0.2)
+    assert 'OLD COPY' not in a.txt.get('1.0', 'end') and not a.ptxt.get('1.0', 'end').strip()
+    assert a.fields['call'].get() == 'K1ABC' and a.fields['name'].get() == '' and a.qso.freq == 7031000
+    assert a.lbl_rxcond.cget('text') == ''
+    t = a.tabs.get('contest')
+    if t is not None and getattr(t, 'session', None) is not None:
+        assert t.session.call == 'K1ABC' and not t.session.rcvd
+    assert not a._errors, a._errors
+
+
+def test_boxes_are_caps_and_qsy_note_clears(app):
+    from alerts import license_block_alert
+    a, root = app, app.root
+    a.fields['name'].set('Bob'); a.fields['qth'].set('San Diego')
+    a.v_free.set('tnx fer call')
+    assert (a.fields['name'].get(), a.fields['qth'].get(), a.v_free.get()) == ('BOB', 'SAN DIEGO', 'TNX FER CALL')
+    a.eng.freq = 7010000
+    a.show_alert(license_block_alert('Outside your privileges'))
+    pump(root, 0.1)
+    assert a.alert and a.alert.code == 'QSY'
+    a.eng.freq = 7030000
+    a._event('rig', None)
+    pump(root, 0.1)
+    assert not a.alert                                       # moved -> note gone
+    assert not a._errors, a._errors

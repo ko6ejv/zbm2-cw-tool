@@ -81,6 +81,17 @@ def load_fonts():
                 ctypes.windll.gdi32.AddFontResourceExW(p, 0x10, 0)   # FR_PRIVATE
 
 
+def caps(var):
+    """Keep a StringVar in CAPITALS (typed or filled in by lookups) - CW has no lower case."""
+    def up(*_):
+        v = var.get()
+        if v != v.upper():
+            var.set(v.upper())
+    var.trace_add('write', up)
+    up()
+    return var
+
+
 def apply_theme(root):
     st = ttk.Style(root)
     st.theme_use('clam')

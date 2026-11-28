@@ -5,7 +5,7 @@ from tkinter import ttk, filedialog
 
 import plain as PL
 from contest import ContestSession, TEMPLATES, band
-from ui_theme import BG, PANEL, FG, DIM, ACC, RX, TX, F, Tip
+from ui_theme import BG, PANEL, FG, DIM, ACC, RX, TX, F, caps, Tip
 
 MY_KEYS = {'name': 'c_name', 'state': 'c_state', 'cls': 'c_cls', 'sec': 'c_sec', 'park': 'c_park', 'nr': 'c_nr'}
 
@@ -114,7 +114,7 @@ class ContestTab:
             tk.Label(self.myf, text=lbl, bg=BG, fg=FG, font=F(-16)).pack(side='left', padx=(10, 4))
             default = (prev.get(k).get() if k in prev else '') or self.cfg.get(MY_KEYS[k], '') or \
                 (self.cfg.get('name', '').split()[0] if k == 'name' and self.cfg.get('name') else '')
-            v = tk.StringVar(value=default)
+            v = caps(tk.StringVar(value=default))
             e = tk.Entry(self.myf, textvariable=v, bg=PANEL, fg=FG, insertbackground=FG, font=F(-16),
                          relief='flat', width=10)
             e.pack(side='left')
@@ -128,7 +128,7 @@ class ContestTab:
             col = tk.Frame(self.ef, bg=PANEL)
             col.pack(side='left', padx=6, pady=4)
             tk.Label(col, text=lbl, bg=PANEL, fg=DIM, font=F(-16)).pack(anchor='w')
-            v = tk.StringVar()
+            v = caps(tk.StringVar())
             e = tk.Entry(col, textvariable=v, bg='#000000', fg=FG, insertbackground=FG,
                          font=F(-32 if k == 'call' else -24), relief='flat', width=12 if k == 'call' else 8)
             e.pack()

@@ -9,7 +9,7 @@ import plain as PL
 import qso as Q
 from chat import TECH_SPOTS, quick_fills
 from endings import Ender
-from ui_theme import BG, PANEL, FG, DIM, ACC, RX, TX, F, Tip
+from ui_theme import BG, PANEL, FG, DIM, ACC, RX, TX, F, caps, Tip
 
 
 class ChatTab:
@@ -113,7 +113,7 @@ class ChatTab:
         tk.Label(inp, text='SAY>', bg=PANEL, fg=ACC, font=F(-16)).pack(side='left', padx=6)
         self.lbl_onair = tk.Label(inp, text='', bg=TX, fg=BG, font=F(-16))
         self.lbl_onair.pack(side='left')
-        self.v_in = tk.StringVar()
+        self.v_in = caps(tk.StringVar())
         self.ent = tk.Entry(inp, textvariable=self.v_in, bg='#000000', fg=FG, insertbackground=FG,
                             font=F(-24), relief='flat')
         self.ent.pack(side='left', fill='x', expand=True, padx=4, pady=6, ipady=4)
