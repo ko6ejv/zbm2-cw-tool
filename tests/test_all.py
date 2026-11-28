@@ -366,3 +366,22 @@ def test_expert_mode_qso_flow():
     for chunk in ['KO6EJV DE W6XX W6XX K ', 'UR RST 579 NAME BOB KN ', 'TU 73 SK ']:
         q2.feed(chunk)
     assert not q2.they_ended
+
+
+def test_gridtracker_packets_use_roster_mode():
+    import socket
+    import gridtracker as G
+    rx = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    rx.bind(('127.0.0.1', 0))
+    rx.settimeout(2)
+    g = G.GridTrackerLink('127.0.0.1', rx.getsockname()[1], True)
+    g.status(7030000, 'KO6EJV', 'DM12')
+    st = rx.recv(4096)
+    g.decode('CQ W1AW FN31', -5, 700)
+    de = rx.recv(4096)
+    assert b'\x00\x00\x00\x03FT8' in st and b'CW' not in st.split(b'ZBM2-CW')[1][:40]
+    assert b'\x00\x00\x00\x01~' in de and b'CQ W1AW FN31' in de
+    import datetime as dt
+    now = dt.datetime.now(dt.timezone.utc)
+    g.qso_logged(dict(call='W1AW', time_on=now, time_off=now))
+    assert b'\x00\x00\x00\x02CW' in rx.recv(4096)            # the log still says CW

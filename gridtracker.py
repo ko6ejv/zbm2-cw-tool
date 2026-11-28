@@ -35,10 +35,19 @@ def _qdatetime(d):
     return _i64(jd) + _qtime(d.time()) + _u8(1)   # 1 = UTC
 
 
+# GridTracker drops Decode messages while the sending instance reports mode "CW" (tested on GT2 v2.24:
+# status mode CW -> Rx Calls never moves; any WSJT-X digital mode -> calls appear). So the live status/decodes
+# go out under a digital mode name; logged QSOs (types 5 and 12) still say MODE CW, so logs stay right.
+ROSTER_MODE = 'FT8'
+ROSTER_CODE = '~'           # WSJT-X single-character mode code for FT8 decodes
+
+
 class GridTrackerLink:
-    def __init__(self, host='127.0.0.1', port=2237, enabled=True):
+    def __init__(self, host='127.0.0.1', port=2237, enabled=True, mode=ROSTER_MODE):
         self.addr = (host, int(port))
         self.enabled = enabled
+        self.mode = mode or ROSTER_MODE
+        self.code = ROSTER_CODE if self.mode == 'FT8' else self.mode
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 
     def _send(self, mtype, body):
@@ -55,8 +64,8 @@ class GridTrackerLink:
 
     def status(self, freq_hz, de_call, de_grid, dx_call='', dx_grid='',
                transmitting=False, tone=700, tx_msg=''):
-        body = (_u64(int(freq_hz or 0)) + _s('CW') + _s(dx_call) + _s('') +
-                _s('CW') + _b(transmitting) + _b(transmitting) + _b(True) +
+        body = (_u64(int(freq_hz or 0)) + _s(self.mode) + _s(dx_call) + _s('') +
+                _s(self.mode) + _b(transmitting) + _b(transmitting) + _b(True) +
                 _u32(int(tone)) + _u32(int(tone)) + _s(de_call) + _s(de_grid) +
                 _s(dx_grid) + _b(False) + _s('') + _b(False) + _u8(0) +
                 _u32(0xFFFFFFFF) + _u32(0xFFFFFFFF) + _s('ZBM2-CW') + _s(tx_msg))
@@ -66,7 +75,7 @@ class GridTrackerLink:
         """message in WSJT-X style, e.g. 'CQ W1AW FN31' or 'KO6EJV W1AW 599'."""
         now = dt.datetime.now(dt.timezone.utc)
         body = (_b(True) + _qtime(now.time()) + _i32(int(snr)) + _f64(0.0) +
-                _u32(int(tone)) + _s('CW') + _s(message) + _b(False) + _b(False))
+                _u32(int(tone)) + _s(self.code) + _s(message) + _b(False) + _b(False))
         self._send(2, body)
 
     def qso_logged(self, q):

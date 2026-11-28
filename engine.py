@@ -95,7 +95,7 @@ class Engine:
         self.freq, self.mode = 0, ''
         self.rig = RC.NoRig()
         self.rig_ok, self.rig_err = False, ''
-        self.gt = GridTrackerLink(cfg['gt_host'], cfg['gt_port'], cfg['gt_enable'])
+        self.gt = GridTrackerLink(cfg['gt_host'], cfg['gt_port'], cfg['gt_enable'], cfg.get('gt_mode', 'FT8'))
         self.qso = Q.QSO(cfg['call'])
         self.qso.expert = bool(cfg.get('expert_mode'))
         self.tx = Transmitter(on_start=lambda t: emit('txstart', t), on_char=lambda c: emit('txchar', c),
@@ -161,7 +161,7 @@ class Engine:
                 pass
         self.tx.configure(self.rig, dict(c, key_method='rigkeyer') if self.sim else c,
                           find_dev(c['audio_out'], 'output'))
-        self.gt = GridTrackerLink(c['gt_host'], c['gt_port'], c['gt_enable'])
+        self.gt = GridTrackerLink(c['gt_host'], c['gt_port'], c['gt_enable'], c.get('gt_mode', 'FT8'))
         my = c['call'].upper()
         self.qso.my_call = self.ender.my = self.room.my = my
         self.qso.expert = bool(c.get('expert_mode'))

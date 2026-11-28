@@ -1,3 +1,7 @@
+## ZBM2 CW Tool 3.6.1
+
+- **GridTracker fixed:** GridTracker ignores decodes from a program that reports mode "CW", so the calls we copied never showed up. Live decodes now go to GridTracker under FT8 so it shows them on the map and in the Call Roster; logged contacts still go in as CW.
+
 ## ZBM2 CW Tool 3.6.0
 
 - **Everything scales with the window.** Make the window bigger and all text, buttons and the spectrum grow with it - full screen on a big monitor is easy to read from across the desk.
