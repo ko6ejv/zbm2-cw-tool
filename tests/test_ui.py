@@ -385,3 +385,19 @@ def test_boxes_are_caps_and_qsy_note_clears(app):
     pump(root, 0.1)
     assert not a.alert                                       # moved -> note gone
     assert not a._errors, a._errors
+
+
+def test_gridtracker_gets_every_heard_call(app):
+    a = app
+    sent = []
+    a.eng.gt.decode = lambda m, snr=0, tone=700: sent.append(m)
+    rows = [(712.0, 'W6XX', 22, 30, 'CQ CQ DE W6XX', 1), (640.0, 'K1ABC', 25, 28, 'KO6EJV DE K1ABC', 2)]
+    for _ in range(3):
+        a._event('skim', rows)
+    assert 'CQ W6XX' in sent and 'KO6EJV K1ABC' in sent
+    n = len(sent)
+    a._event('skim', rows)
+    assert len(sent) == n                                    # not repeated within a minute
+    a.start_spot('N0XYZ', 7031000)
+    assert any('N0XYZ' in m for m in sent)
+    assert not a._errors, a._errors

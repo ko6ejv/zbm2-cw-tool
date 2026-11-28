@@ -936,6 +936,17 @@ class App:
             snr = int(self.decoder.snr - 25) if self.decoder else 0
             self.gt.decode(msg, snr, self.v_tone.get())
 
+    def _gt_heard(self, rows):
+        """Every station we've copied in full goes to GridTracker (once a minute each), not just the partner."""
+        import time as _t
+        now = _t.time()
+        sent = self.__dict__.setdefault('_gt_sent', {})
+        for f0, call, wpm, snr, text, cid in rows:
+            if call and call != self.qso.call and now - sent.get(call, 0) > 60:
+                sent[call] = now
+                to_me = self.cfg['call'].upper() in (text or '').upper()
+                self.gt.decode(f'{self.cfg["call"]} {call}' if to_me else f'CQ {call}', int(snr - 25), int(f0))
+
     def log_qso(self, snap=None):
         """Log the contact (or a saved snapshot of one). Guards: no double logging, real band/frequency."""
         if snap is None:
@@ -1300,6 +1311,7 @@ class App:
         elif kind == 'skim':
             self.skim_rows = self._stable_calls(val)
             self._draw_callers()
+            self._gt_heard(self.skim_rows)
         elif kind == 'rig':
             if self.alert and self.alert.code == 'QSY' and self.freq != getattr(self, '_qsy_at', self.freq):
                 self.clear_banner('QSY')
@@ -1566,6 +1578,8 @@ class App:
         self._push_fields()
         self._refresh_info()
         self._refresh_suggestion(force=True)
+        self.last_gt_msg = ''
+        self._gt_decode()                       # show the station on GridTracker right away
         self.sysmsg(f'NEW: {call}  {hz / 1e6:.4f} MHz (from SPOTS)' if hz else f'NEW: {call}')
         t = self.tabs.get('contest')
         if t is not None and getattr(t, 'session', None) is not None:

@@ -1,3 +1,7 @@
+## ZBM2 CW Tool 3.6.3
+
+- **GridTracker sees every station we copy**, not just the one you're working: each full callsign in ON FREQ goes to GridTracker's Call Roster and map (once a minute per station). A station picked from SPOTS shows up right away.
+
 ## ZBM2 CW Tool 3.6.2
 
 - Picking a station in **SPOTS** starts fresh: copy, plain English, the THEM boxes and band-trouble notes clear, and their call is filled in. A finished contact you hadn't logged gets a "Log it now?" first.
