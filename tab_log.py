@@ -8,7 +8,7 @@ import tkinter as tk
 from tkinter import ttk
 
 import online as ON
-from ui_theme import BG, PANEL, FG, DIM, ACC, UI, Tip
+from ui_theme import BG, PANEL, FG, DIM, ACC, UI, px, F, Tip
 
 COLS = (('QSO_DATE', 'DATE', 90), ('TIME_ON', 'UTC', 70), ('CALL', 'CALL', 110), ('BAND', 'BAND', 60),
         ('RST_SENT', 'SENT', 60), ('RST_RCVD', 'RCVD', 60), ('NAME', 'NAME', 100), ('QTH', 'QTH', 160),
@@ -38,8 +38,8 @@ class LogTab:
         self.app, self.cfg = app, app.cfg
         bar = tk.Frame(parent, bg=PANEL)
         bar.pack(fill='x', pady=(6, 0))
-        tk.Label(bar, text=' LOGBOOK ', bg=ACC, fg=BG, font=(UI, -16)).pack(side='left', padx=(0, 8))
-        self.lbl_count = tk.Label(bar, text='', bg=PANEL, fg=FG, font=(UI, -16))
+        tk.Label(bar, text=' LOGBOOK ', bg=ACC, fg=BG, font=F(-16)).pack(side='left', padx=(0, 8))
+        self.lbl_count = tk.Label(bar, text='', bg=PANEL, fg=FG, font=F(-16))
         self.lbl_count.pack(side='left')
         for txt, cmd, tip in (
                 ('REFRESH', self.refresh, 'Reload the log file.'),
@@ -54,8 +54,8 @@ class LogTab:
             Tip(b, tip)
         st = ttk.Style()
         st.configure('Log.Treeview', background='#000000', fieldbackground='#000000', foreground=FG,
-                     font=(UI, -16), rowheight=20)
-        st.configure('Log.Treeview.Heading', background=PANEL, foreground=DIM, font=(UI, -16))
+                     font=F(-16), rowheight=20)
+        st.configure('Log.Treeview.Heading', background=PANEL, foreground=DIM, font=F(-16))
         st.map('Log.Treeview', background=[('selected', ACC)], foreground=[('selected', BG)])
         self.tree = ttk.Treeview(parent, columns=[c[0] for c in COLS], show='headings', style='Log.Treeview',
                                  selectmode='extended')
@@ -65,7 +65,7 @@ class LogTab:
         self.tree.pack(fill='both', expand=True, pady=(6, 0))
         self.lbl_hint = tk.Label(parent, text='Tip: Ctrl/Shift-click to select several QSOs. '
                                               'Set up QRZ / LoTW in Rig Setup > Online.',
-                                 bg=BG, fg=DIM, font=(UI, -16), anchor='w')
+                                 bg=BG, fg=DIM, font=F(-16), anchor='w')
         self.lbl_hint.pack(fill='x', side='bottom', before=self.tree)
         self.raw = {}
         self.refresh()

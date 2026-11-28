@@ -718,16 +718,18 @@ class Engine:
         self.emit('txdone', None)
 
     # ================= logging / online =================
-    def log_external(self, call, grid='', rst_sent='', rst_rcvd='', name='', qth='', extra=None, time_on=None):
+    def log_external(self, call, grid='', rst_sent='', rst_rcvd='', name='', qth='', extra=None, time_on=None,
+                     freq=None):
         import datetime as _dt
         q = Q.QSO(self.cfg['call'])
-        q.call, q.grid, q.rst_rcvd, q.name, q.qth = call, grid, rst_rcvd, name, qth
+        q.call, q.grid, q.rst_rcvd, q.name, q.qth = call.upper(), grid, rst_rcvd, name, qth
         q.time_on = time_on or _dt.datetime.now(_dt.timezone.utc)
-        rec, on, off = Q.adif_record(q, self.cfg, self.freq, rst_sent)
+        freq = freq or self.freq or self.cfg.get('freq', 0)
+        rec, on, off = Q.adif_record(q, self.cfg, freq, rst_sent)
         if extra:
             rec = rec.replace('<EOR>', ''.join(f'<{k}:{len(v)}>{v} ' for k, v in extra.items()) + '<EOR>')
         Q.append_log(self.cfg['log_path'], rec)
-        self.gt.qso_logged({'call': call, 'grid': grid, 'freq': self.freq, 'rst_sent': rst_sent,
+        self.gt.qso_logged({'call': call, 'grid': grid, 'freq': freq, 'rst_sent': rst_sent,
                             'rst_rcvd': rst_rcvd, 'name': name, 'my_call': self.cfg['call'],
                             'my_grid': self.cfg['grid'], 'time_on': on, 'time_off': off})
         self.earcons.play('logged')

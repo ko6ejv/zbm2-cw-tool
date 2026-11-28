@@ -12,6 +12,45 @@ BG, PANEL, FG, DIM, ACC, RX, TX = '#000000', '#140b00', '#ffb000', '#8a5a00', '#
 DOS = 'Px437 IBM VGA 8x16'   # IBM VGA text-mode font (bundled, CC BY-SA 4.0, VileR / int10h.org)
 UI = DOS
 PIX = DOS
+SCALE = 1.0          # text size multiplier, set once at startup from cfg 'text_size' (before widgets are built)
+
+
+_FONTS = {}
+
+
+def _prune():
+    if _FONTS and next(iter(_FONTS.values()))._tk is not getattr(tk._default_root, 'tk', None):
+        _FONTS.clear()                      # a new Tk root (tests, restart): old fonts died with the old one
+
+
+def F(n, style=''):
+    """Shared named font, base size n (Tk pixels, negative). Every widget using it follows set_scale()."""
+    import tkinter.font as tkfont
+    _prune()
+    key = (n, style)
+    f = _FONTS.get(key)
+    if f is None:
+        f = _FONTS[key] = tkfont.Font(family=UI, size=px(n), weight='bold' if 'bold' in style else 'normal')
+    return f
+
+
+def set_scale(v):
+    """Change the text size everywhere at once (named fonts re-lay-out every widget)."""
+    global SCALE
+    v = max(0.75, min(3.0, float(v)))
+    if v == SCALE:
+        return False
+    SCALE = v
+    _prune()
+    for (n, _), f in _FONTS.items():
+        f.configure(size=px(n))
+    return True
+
+
+def px(n):
+    """Font size in pixels (negative, Tk style) scaled; snapped to 4 px so the VGA font stays crisp."""
+    v = abs(n) * SCALE
+    return -max(8, int(round(v / 4.0)) * 4)
 
 
 def load_fonts():
@@ -45,46 +84,47 @@ def load_fonts():
 def apply_theme(root):
     st = ttk.Style(root)
     st.theme_use('clam')
-    base = (UI, -16)
+    base = F(-16)
     st.configure('.', background=BG, foreground=FG, fieldbackground=PANEL, font=base,
                  bordercolor=DIM, lightcolor=BG, darkcolor=BG, troughcolor=PANEL,
                  selectbackground=ACC, selectforeground=BG, insertcolor=FG, arrowcolor=ACC)
     st.configure('TLabel', background=BG, foreground=FG)
     st.configure('Dim.TLabel', foreground=DIM)
-    st.configure('Big.TLabel', font=(UI, -48), foreground=ACC)
+    st.configure('Big.TLabel', font=F(-48), foreground=ACC)
     st.configure('TButton', background=BG, foreground=FG, bordercolor=FG, padding=(10, 2),
-                 relief='solid', borderwidth=2, font=(UI, -16))
+                 relief='solid', borderwidth=2, font=F(-16))
     st.map('TButton', background=[('active', '#2a1a00'), ('disabled', BG)],
            foreground=[('disabled', DIM)], bordercolor=[('disabled', DIM)])
-    st.configure('Send.TButton', background=ACC, foreground=BG, bordercolor=ACC, font=(UI, -16))
+    st.configure('Send.TButton', background=ACC, foreground=BG, bordercolor=ACC, font=F(-16))
     st.map('Send.TButton', background=[('active', '#ffb347'), ('disabled', '#3a2400')])
-    st.configure('Stop.TButton', background=TX, foreground=BG, bordercolor=TX, font=(UI, -16))
+    st.configure('Stop.TButton', background=TX, foreground=BG, bordercolor=TX, font=F(-16))
     st.map('Stop.TButton', background=[('active', '#ff6a33')])
     st.configure('TCheckbutton', background=BG, foreground=FG, indicatorbackground=BG,
-                 indicatorforeground=ACC, font=(UI, -16))
+                 indicatorforeground=ACC, font=F(-16))
     st.map('TCheckbutton', background=[('active', BG)], indicatorbackground=[('selected', ACC)])
     st.configure('TCombobox', fieldbackground=PANEL, foreground=FG, background=BG,
-                 bordercolor=DIM, arrowcolor=ACC, font=(UI, -16))
+                 bordercolor=DIM, arrowcolor=ACC, font=F(-16))
     st.map('TCombobox', fieldbackground=[('readonly', PANEL)], foreground=[('readonly', FG)],
            selectbackground=[('readonly', PANEL)], selectforeground=[('readonly', FG)])
     st.configure('TNotebook', background=BG, bordercolor=DIM, tabmargins=(4, 4, 4, 0))
     st.configure('TNotebook.Tab', background=BG, foreground=DIM, bordercolor=DIM,
-                 padding=(12, 4), font=(UI, -16))
+                 padding=(12, 4), font=F(-16))
     st.map('TNotebook.Tab', background=[('selected', ACC)], foreground=[('selected', BG)])
     root.option_add('*TCombobox*Listbox.background', PANEL)
     root.option_add('*TCombobox*Listbox.foreground', FG)
     root.option_add('*TCombobox*Listbox.selectBackground', ACC)
     root.option_add('*TCombobox*Listbox.selectForeground', BG)
-    root.option_add('*TCombobox*Listbox.font', (UI, -16))
+    root.option_add('*TCombobox*Listbox.font', F(-16))
+    root.option_add('*TCombobox.font', F(-16))
     root.option_add('*Entry.highlightThickness', 1)
     root.option_add('*Entry.highlightBackground', DIM)
     root.option_add('*Entry.highlightColor', ACC)
     root.option_add('*Entry.disabledBackground', BG)
     root.option_add('*Spinbox.highlightThickness', 1)
     root.option_add('*Spinbox.highlightBackground', DIM)
-    root.option_add('*Spinbox.font', (UI, -16))
+    root.option_add('*Spinbox.font', F(-16))
     root.option_add('*Spinbox.insertBackground', FG)
-    root.option_add('*Scale.font', (UI, -16))
+    root.option_add('*Scale.font', F(-16))
     root.option_add('*Scale.activeBackground', ACC)
     root.option_add('*Radiobutton.highlightThickness', 0)
     root.option_add('*Checkbutton.highlightThickness', 0)
@@ -107,7 +147,7 @@ class Tip:
         self.top = t = tk.Toplevel(self.w)
         t.wm_overrideredirect(True)
         t.wm_geometry(f'+{x}+{y}')
-        tk.Label(t, text=self.text, bg=BG, fg=FG, font=(UI, -16), justify='left', wraplength=420,
+        tk.Label(t, text=self.text, bg=BG, fg=FG, font=F(-16), justify='left', wraplength=420,
                  padx=8, pady=6, highlightthickness=1, highlightbackground=ACC).pack()
         t.update_idletasks()                       # keep the box on screen
         x = min(x, self.w.winfo_screenwidth() - t.winfo_width() - 8)

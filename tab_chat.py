@@ -9,7 +9,7 @@ import plain as PL
 import qso as Q
 from chat import TECH_SPOTS, quick_fills
 from endings import Ender
-from ui_theme import BG, PANEL, FG, DIM, ACC, RX, TX, UI, Tip
+from ui_theme import BG, PANEL, FG, DIM, ACC, RX, TX, UI, px, F, Tip
 
 
 class ChatTab:
@@ -25,13 +25,13 @@ class ChatTab:
         # --- room bar ---
         bar = tk.Frame(parent, bg=PANEL)
         bar.pack(fill='x', pady=(6, 0))
-        self.lbl_room = tk.Label(bar, text=' ROOM ', bg=ACC, fg=BG, font=(UI, -24), padx=6)
+        self.lbl_room = tk.Label(bar, text=' ROOM ', bg=ACC, fg=BG, font=F(-24), padx=6)
         self.lbl_room.pack(side='left')
-        self.lbl_members = tk.Label(bar, text='', bg=PANEL, fg=DIM, font=(UI, -16), padx=8)
+        self.lbl_members = tk.Label(bar, text='', bg=PANEL, fg=DIM, font=F(-16), padx=8)
         self.lbl_members.pack(side='left')
-        self.mb = tk.Menubutton(bar, text='WHERE DO I GO?', bg=BG, fg=FG, font=(UI, -16), relief='solid',
+        self.mb = tk.Menubutton(bar, text='WHERE DO I GO?', bg=BG, fg=FG, font=F(-16), relief='solid',
                                 bd=2, activebackground='#2a1a00', activeforeground=FG)
-        menu = tk.Menu(self.mb, tearoff=0, bg=BG, fg=FG, font=(UI, -16), activebackground=ACC,
+        menu = tk.Menu(self.mb, tearoff=0, bg=BG, fg=FG, font=F(-16), activebackground=ACC,
                        activeforeground=BG)
         for lbl, hz, why in TECH_SPOTS:
             menu.add_command(label=f'{lbl} MHz - {why}', command=lambda h=hz: self.go_to(h))
@@ -40,7 +40,7 @@ class ChatTab:
         Tip(self.mb, 'Popular CW spots inside the Technician CW segments. Picks the frequency on your radio '
                      '(needs CAT) and sets CW mode.')
         self.v_secs = tk.IntVar(value=self.cfg.get('auto_cq_secs', 45))
-        tk.Label(bar, text='s', bg=PANEL, fg=DIM, font=(UI, -16)).pack(side='right', padx=(2, 8))
+        tk.Label(bar, text='s', bg=PANEL, fg=DIM, font=F(-16)).pack(side='right', padx=(2, 8))
         tk.Spinbox(bar, from_=20, to=300, increment=5, width=4, textvariable=self.v_secs, bg=PANEL, fg=FG,
                    buttonbackground=BG, relief='flat').pack(side='right')
         self.v_auto = tk.BooleanVar(value=False)
@@ -54,7 +54,7 @@ class ChatTab:
         Tip(lt, 'Words go out as you type them (after each space). Backspace works until a word is sent. '
                 'Off: nothing goes out until you press Enter.')
 
-        self.lbl_sending = tk.Label(parent, text='', bg=BG, fg=ACC, font=(UI, -16), anchor='w')
+        self.lbl_sending = tk.Label(parent, text='', bg=BG, fg=ACC, font=F(-16), anchor='w')
         self.lbl_sending.pack(fill='x')
 
         body = tk.Frame(parent, bg=BG)
@@ -62,24 +62,24 @@ class ChatTab:
         side = tk.Frame(body, bg=BG, width=300)
         side.pack(side='right', fill='y', padx=(8, 0))
         side.pack_propagate(False)
-        self.txt = tk.Text(body, bg='#000000', fg=FG, wrap='word', font=(UI, -16), relief='flat', padx=8,
+        self.txt = tk.Text(body, bg='#000000', fg=FG, wrap='word', font=F(-16), relief='flat', padx=8,
                            pady=6, highlightthickness=2, highlightbackground=DIM, height=10)
         self.txt.pack(side='left', fill='both', expand=True)
         self.txt.tag_configure('time', foreground=DIM)
-        self.txt.tag_configure('them', foreground=RX, font=(UI, -24))
+        self.txt.tag_configure('them', foreground=RX, font=F(-24))
         self.txt.tag_configure('who_them', foreground=BG, background=RX)
-        self.txt.tag_configure('me', foreground=TX, font=(UI, -24))
+        self.txt.tag_configure('me', foreground=TX, font=F(-24))
         self.txt.tag_configure('who_me', foreground=BG, background=TX)
         self.txt.tag_configure('plain', foreground=DIM, lmargin1=40, lmargin2=40)
         self.txt.tag_configure('sys', foreground=DIM, justify='center')
         self.txt.bind('<Key>', lambda e: 'break')
 
         # buddy list
-        tk.Label(side, text=' BUDDY LIST ', bg=ACC, fg=BG, font=(UI, -16)).pack(anchor='w')
+        tk.Label(side, text=' BUDDY LIST ', bg=ACC, fg=BG, font=F(-16)).pack(anchor='w')
         st = ttk.Style()
         st.configure('Buddy.Treeview', background='#000000', fieldbackground='#000000', foreground=FG,
-                     font=(UI, -16), rowheight=20, bordercolor=DIM)
-        st.configure('Buddy.Treeview.Heading', background=PANEL, foreground=DIM, font=(UI, -16))
+                     font=F(-16), rowheight=20, bordercolor=DIM)
+        st.configure('Buddy.Treeview.Heading', background=PANEL, foreground=DIM, font=F(-16))
         st.map('Buddy.Treeview', background=[('selected', ACC)], foreground=[('selected', BG)])
         self.tree = ttk.Treeview(side, columns=('heard', 'snr', 'w'), show='tree headings', height=5,
                                  style='Buddy.Treeview')
@@ -96,9 +96,9 @@ class ChatTab:
         Tip(self.tree, 'Stations heard on this frequency. * = worked before, + = confirmed on LoTW. '
                        'Click one to make them your chat partner.')
         # profile card
-        tk.Label(side, text=' PROFILE ', bg=ACC, fg=BG, font=(UI, -16)).pack(anchor='w', pady=(8, 0))
+        tk.Label(side, text=' PROFILE ', bg=ACC, fg=BG, font=F(-16)).pack(anchor='w', pady=(8, 0))
         self.prof = tk.Label(side, text='Click a station in the buddy list.', bg='#000000', fg=FG,
-                             font=(UI, -16), justify='left', anchor='nw', wraplength=280, padx=6, pady=6,
+                             font=F(-16), justify='left', anchor='nw', wraplength=280, padx=6, pady=6,
                              highlightthickness=1, highlightbackground=DIM)
         self.prof.pack(fill='both', expand=True)
         ttk.Button(side, text='LOG THIS CHAT', command=self.log_chat).pack(fill='x', pady=(6, 0))
@@ -110,19 +110,19 @@ class ChatTab:
         # input
         inp = tk.Frame(parent, bg=PANEL)
         inp.pack(fill='x', pady=(4, 0))
-        tk.Label(inp, text='SAY>', bg=PANEL, fg=ACC, font=(UI, -16)).pack(side='left', padx=6)
-        self.lbl_onair = tk.Label(inp, text='', bg=TX, fg=BG, font=(UI, -16))
+        tk.Label(inp, text='SAY>', bg=PANEL, fg=ACC, font=F(-16)).pack(side='left', padx=6)
+        self.lbl_onair = tk.Label(inp, text='', bg=TX, fg=BG, font=F(-16))
         self.lbl_onair.pack(side='left')
         self.v_in = tk.StringVar()
         self.ent = tk.Entry(inp, textvariable=self.v_in, bg='#000000', fg=FG, insertbackground=FG,
-                            font=(UI, -24), relief='flat')
+                            font=F(-24), relief='flat')
         self.ent.pack(side='left', fill='x', expand=True, padx=4, pady=6, ipady=4)
         self.ent.bind('<KeyRelease>', lambda e: self._typed(user=True))
         self.ent.bind('<Return>', lambda e: self.send_over())
         self.ent.bind('<Shift-Return>', lambda e: (self.send_over(keep_over=True), 'break')[1])
         ttk.Button(inp, text='SEND  Enter', style='Send.TButton', command=self.send_over).pack(side='left', padx=4)
         ttk.Button(inp, text='STOP  Esc', style='Stop.TButton', command=app.stop_tx).pack(side='left', padx=(0, 6))
-        self.lbl_prev = tk.Label(parent, text='', bg=BG, fg=DIM, font=(UI, -16), anchor='w', justify='left',
+        self.lbl_prev = tk.Label(parent, text='', bg=BG, fg=DIM, font=F(-16), anchor='w', justify='left',
                                  wraplength=1100)
         self.lbl_prev.pack(fill='x')
         # keep the input rows when the window is short (uConsole): squeeze the chat log instead
@@ -140,9 +140,9 @@ class ChatTab:
     def _build_quickfills(self):
         for w in self.qf.winfo_children():
             w.destroy()
-        tk.Label(self.qf, text='QUICK:', bg=BG, fg=DIM, font=(UI, -16)).pack(side='left')
+        tk.Label(self.qf, text='QUICK:', bg=BG, fg=DIM, font=F(-16)).pack(side='left')
         for lbl, txt in quick_fills(self.cfg):
-            b = tk.Label(self.qf, text=lbl, bg=ACC, fg=BG, font=(UI, -16), padx=4, cursor='hand2')
+            b = tk.Label(self.qf, text=lbl, bg=ACC, fg=BG, font=F(-16), padx=4, cursor='hand2')
             b.pack(side='left', padx=2)
             b.bind('<Button-1>', lambda e, t=txt: self.insert(t))
             Tip(b, f'Adds "{txt}" - {PL.translate(txt, self.cfg["call"])}')
