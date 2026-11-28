@@ -5,7 +5,7 @@ from tkinter import ttk
 from decoder import CWDecoder
 from practice import DRILLS, FistGrader, SerialKeyInput
 from rigcontrol import list_com_ports
-from ui_theme import BG, PANEL, FG, DIM, ACC, RX, TX, UI, px, F, Tip
+from ui_theme import BG, PANEL, FG, DIM, ACC, RX, TX, F, Tip
 
 
 def ct_title(sc):

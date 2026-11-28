@@ -1,6 +1,6 @@
 """Live dits and dahs drawn on the spectrum, with letters above (orange RX, red TX)."""
 from morse import code_for
-from ui_theme import UI, px, F
+from ui_theme import F
 
 
 class MorseStrip:

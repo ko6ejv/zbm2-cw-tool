@@ -8,7 +8,7 @@ import tkinter as tk
 from tkinter import ttk
 
 import online as ON
-from ui_theme import BG, PANEL, FG, DIM, ACC, UI, px, F, Tip
+from ui_theme import BG, PANEL, FG, DIM, ACC, F, Tip
 
 COLS = (('QSO_DATE', 'DATE', 90), ('TIME_ON', 'UTC', 70), ('CALL', 'CALL', 110), ('BAND', 'BAND', 60),
         ('RST_SENT', 'SENT', 60), ('RST_RCVD', 'RCVD', 60), ('NAME', 'NAME', 100), ('QTH', 'QTH', 160),

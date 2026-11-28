@@ -9,7 +9,7 @@ import plain as PL
 import qso as Q
 from chat import TECH_SPOTS, quick_fills
 from endings import Ender
-from ui_theme import BG, PANEL, FG, DIM, ACC, RX, TX, UI, px, F, Tip
+from ui_theme import BG, PANEL, FG, DIM, ACC, RX, TX, F, Tip
 
 
 class ChatTab:

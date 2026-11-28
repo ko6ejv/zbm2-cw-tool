@@ -22,7 +22,7 @@ from endings import Ender
 from qcodes import define as qdefine
 
 from config import __version__, RES, load_cfg, save_cfg
-from ui_theme import (BG, PANEL, FG, DIM, ACC, RX, TX, UI, PIX, px, F, set_scale, load_fonts, apply_theme,
+from ui_theme import (BG, PANEL, FG, DIM, ACC, RX, TX, UI, F, set_scale, load_fonts, apply_theme,
                       Tip, HELP)
 
 

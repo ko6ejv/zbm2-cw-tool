@@ -300,7 +300,7 @@ def test_text_scales_with_window(app):
 
 def test_log_accuracy_and_never_lose_a_contact(app, monkeypatch):
     import app as A
-    a, root = app, app.root
+    a = app
     a.eng.freq = 7031000
     q = a.qso
     q._new_partner('W6XX'); a._refresh_info()                   # band captured at the start

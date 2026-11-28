@@ -5,7 +5,7 @@ from tkinter import ttk, filedialog
 
 import plain as PL
 from contest import ContestSession, TEMPLATES, band
-from ui_theme import BG, PANEL, FG, DIM, ACC, RX, TX, UI, px, F, Tip
+from ui_theme import BG, PANEL, FG, DIM, ACC, RX, TX, F, Tip
 
 MY_KEYS = {'name': 'c_name', 'state': 'c_state', 'cls': 'c_cls', 'sec': 'c_sec', 'park': 'c_park', 'nr': 'c_nr'}
 

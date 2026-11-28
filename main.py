@@ -5,7 +5,7 @@ import threading
 import time
 import tkinter as tk
 
-from ui_theme import BG, ACC, FG, UI, px, F, RES, load_fonts
+from ui_theme import BG, ACC, FG, F, RES, load_fonts
 
 BOOT = ['ZBM2 CW TOOL', '(C) ZBM2 INDUSTRIES', '',
         'Memory test .......... 640K OK', 'Loading DSP engine ....',
