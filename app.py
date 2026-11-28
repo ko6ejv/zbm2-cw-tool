@@ -108,6 +108,9 @@ class App:
         self.tab_frames = {}
         self.current_tab_cached = 'qso'
         self.skim_rows = []
+        self._pending = None                 # finished-but-not-logged contact
+        self._logged_keys = set()
+        self.visited = set()                 # (call, band) tuned from SPOTS this session
 
         self._build_ui()
         if splash:
@@ -882,7 +885,10 @@ class App:
 
     def _refresh_info(self):
         q = self.qso
+        if q.call and not q.freq and self.freq:
+            q.freq = self.freq                 # log the band the contact happened on
         self._show_heard()
+        self._watch_unlogged()
         g = q.grid
         if g and self.cfg['grid'] and len(g) >= 4:
             try:
@@ -929,18 +935,96 @@ class App:
             snr = int(self.decoder.snr - 25) if self.decoder else 0
             self.gt.decode(msg, snr, self.v_tone.get())
 
-    def log_qso(self):
-        self._pull_fields()
-        q = self.qso
-        if not q.call:
-            self.set_status('Nothing to log - no call')
-            return
-        rst_sent = self._rst_out()
-        self.log_external(q.call, q.grid, rst_sent, q.rst_rcvd, q.name, q.qth, time_on=q.time_on)
-        self.sysmsg(f'LOGGED {q.call} {Q.band_for(self.freq)} {rst_sent}/{q.rst_rcvd} {q.name} {q.grid}')
-        self.new_qso()
+    def log_qso(self, snap=None):
+        """Log the contact (or a saved snapshot of one). Guards: no double logging, real band/frequency."""
+        if snap is None:
+            self._pull_fields()
+            q = self.qso
+            if not q.call:
+                self.set_status('Nothing to log - no call')
+                return False
+            if q.logged and not messagebox.askyesno('Already logged', f'{q.call} is already in the log. Log it again?'):
+                return False
+            snap = self._snapshot()
+        freq = snap['freq'] or self.freq or self.cfg.get('freq', 0)
+        band = Q.band_for(freq)
+        if not band and not messagebox.askyesno(
+                'No frequency', f"Can't read the radio's frequency, so the band would be missing.\n\n"
+                                f'Log {snap["call"]} anyway? (You can fix it in the LOG tab.)'):
+            return False
+        if self._recent_dupe(snap['call'], band) and not messagebox.askyesno(
+                'Duplicate?', f'{snap["call"]} was logged on {band} in the last 15 minutes.\n\nLog it again?'):
+            return False
+        self.log_external(snap['call'], snap['grid'], snap['rst_sent'], snap['rst_rcvd'], snap['name'],
+                          snap['qth'], time_on=snap['time_on'], freq=freq)
+        self.sysmsg(f'LOGGED {snap["call"]} {band or "?"} {freq / 1e6:.4f} MHz  '
+                    f'{snap["rst_sent"]}/{snap["rst_rcvd"]} {snap["name"]} {snap["qth"]} {snap["grid"]}'.rstrip())
+        self.set_status(f'Logged {snap["call"]} on {band or "?"}')
+        self._logged_keys.add((snap['call'], snap['time_on']))
+        if snap['call'] == self.qso.call:
+            self.qso.logged = True
+            self.clear_banner('LOG')
+            self.new_qso(ask=False)
+        return True
 
-    def new_qso(self):
+    def _snapshot(self):
+        q = self.qso
+        return dict(call=q.call, grid=q.grid, rst_sent=self._rst_out(), rst_rcvd=q.rst_rcvd, name=q.name,
+                    qth=q.qth, time_on=q.time_on, freq=q.freq or self.freq)
+
+    def _recent_dupe(self, call, band):
+        import datetime as _dt
+        now = _dt.datetime.now(_dt.timezone.utc)
+        try:
+            recs = open(self.cfg['log_path'], encoding='utf-8', errors='replace').read().upper().split('<EOR>')[-60:]
+        except OSError:
+            return False
+        for rec in recs:
+            if f'<CALL:{len(call)}>{call.upper()} ' not in rec or (band and f'>{band} ' not in rec):
+                continue
+            m = re.search(r'<QSO_DATE_OFF:8>(\d{8}) .*?<TIME_OFF:6>(\d{6})', rec)
+            if m:
+                t = _dt.datetime.strptime(m.group(1) + m.group(2), '%Y%m%d%H%M%S').replace(tzinfo=_dt.timezone.utc)
+                if (now - t).total_seconds() < 900:
+                    return True
+        return False
+
+    def _watch_unlogged(self):
+        """Called on every QSO update: nudge to log a finished contact; never lose one silently."""
+        if not hasattr(self, 'fields'):
+            return
+        q = self.qso
+        pend = self._pending
+        if pend and pend['call'] != q.call and (pend['call'], pend['time_on']) not in self._logged_keys:
+            self._pending = None
+            self._offer_log(pend)                   # partner changed before LOG: ask, don't lose it
+        if q.call and not q.logged and Q.qso_complete(q, self.fields['rst_sent'].get()):
+            first = self._pending is None or self._pending['call'] != q.call
+            self._pending = self._snapshot()
+            if first:
+                from alerts import Alert
+                self.show_alert(Alert(code='LOG', severity='warn', reply='', label='CONTACT COMPLETE',
+                                      plain=f'Your contact with {q.call} is complete.',
+                                      action='press LOG (Ctrl+L) to save it in your log'), preload=False)
+
+    def _offer_log(self, snap):
+        if (snap['call'], snap['time_on']) in self._logged_keys:
+            return
+        band = Q.band_for(snap['freq'])
+        if messagebox.askyesno('Log this contact?',
+                               f'You finished a contact with {snap["call"]} but it is not in the log yet.\n\n'
+                               f'{snap["call"]}  {band}  sent {snap["rst_sent"]}  rcvd {snap["rst_rcvd"]}  '
+                               f'{snap["name"]}\n\nLog it now?'):
+            self.log_qso(snap)
+
+    def new_qso(self, ask=True):
+        if ask:
+            self._pull_fields()
+            q = self.qso
+            if q.call and not q.logged and Q.qso_complete(q, self.fields['rst_sent'].get()):
+                self._offer_log(self._snapshot())
+        self._pending = None
+        self.clear_banner('LOG')
         self.eng.new_contact()
         self.user_edit.clear()
         self.qso.reset()
@@ -1617,7 +1701,6 @@ class SpotsWindow:
         w = self.w = tk.Toplevel(app.root)
         w.title('CW spots - Reverse Beacon Network')
         w.configure(bg=BG)
-        w.geometry('560x420' if not app.compact else '520x380')
         top = tk.Frame(w, bg=BG)
         top.pack(fill='x', padx=8, pady=6)
         cur = Q.band_for(app.eng.freq) if app.eng.freq else ''
@@ -1631,11 +1714,18 @@ class SpotsWindow:
                         command=self.refresh).pack(side='left', padx=8)
         self.lbl = tk.Label(w, text='', bg=BG, fg=DIM, font=F(-14), anchor='w')
         self.lbl.pack(fill='x', padx=8)
-        cols = ('call', 'khz', 'wpm', 'db', 'age', 'what')
+        k = __import__('ui_theme').SCALE
+        ttk.Style().configure('Treeview', rowheight=int(24 * k), font=F(-16))
+        ttk.Style().configure('Treeview.Heading', font=F(-16))
+        w.geometry(f'{int(680 * k)}x{int(480 * k)}' if not app.compact else '560x380')
+        cols = ('khz', 'call', 'mark', 'wpm', 'db', 'age', 'what')
         self.tv = ttk.Treeview(w, columns=cols, show='headings', height=14)
-        for c, t, wd in zip(cols, ('Call', 'kHz', 'WPM', 'dB', 'Age', ''), (110, 90, 55, 50, 60, 70)):
+        for c, t, wd in zip(cols, ('kHz', 'Call', '', 'WPM', 'dB', 'Age', ''), (90, 110, 120, 55, 50, 60, 70)):
             self.tv.heading(c, text=t)
-            self.tv.column(c, width=wd, anchor='w')
+            self.tv.column(c, width=int(wd * k), anchor='w')
+        self.tv.tag_configure('dupe', foreground=DIM)
+        self.tv.tag_configure('visited', foreground=ACC)
+        self.tv.tag_configure('new', foreground=FG)
         self.tv.pack(fill='both', expand=True, padx=8, pady=4)
         self.tv.bind('<Double-1>', lambda e: self.tune())
         self.tv.bind('<Return>', lambda e: self.tune())
@@ -1656,15 +1746,28 @@ class SpotsWindow:
         if r is None:
             self.lbl.config(text='Off - set your callsign and turn on "Live CW activity" in Rig Setup.')
         else:
-            sp = [s for s in r.on_band(self.v_band.get()) if s['near'] or self.v_all.get()]
+            band = self.v_band.get()
+            sp = [s for s in r.on_band(band) if s['near'] or self.v_all.get()]
+            sp.sort(key=lambda s: s['hz'])                       # low to high, like the dial
+            logged = Q.worked_set(self.app.cfg.get('log_path', ''))
             now = _t.time()
+            nd = 0
             for s in sp[:200]:
-                iid = self.tv.insert('', 'end', values=(s['call'], f"{s['hz'] / 1000:.1f}", s['wpm'], s['snr'],
-                                                        f"{int((now - s['t']) // 60)} min", s['kind']))
+                call = s['call'].upper()
+                if (call, band) in logged:
+                    mark, tag = 'LOGGED (dupe)', 'dupe'
+                    nd += 1
+                elif (call, band) in self.app.visited:
+                    mark, tag = 'been there', 'visited'
+                else:
+                    mark, tag = '', 'new'
+                iid = self.tv.insert('', 'end', tags=(tag,), values=(
+                    f"{s['hz'] / 1000:.1f}", call, mark, s['wpm'], s['snr'], f"{int((now - s['t']) // 60)} min",
+                    s['kind']))
                 self._rows[iid] = s
             state = 'connected' if r.connected else 'connecting...'
-            self.lbl.config(text=f'{len(sp)} stations on {self.v_band.get()} in the last 10 min '
-                                 f'({state}). Double-click to tune.')
+            self.lbl.config(text=f'{len(sp)} stations on {band}, {nd} already in your log ({state}). '
+                                 f'Double-click to tune.')
         self.w.after(15000, self.refresh)
 
     def tune(self):
@@ -1673,6 +1776,10 @@ class SpotsWindow:
             return
         s = self._rows[sel[0]]
         app = self.app
+        app.visited.add((s['call'].upper(), self.v_band.get()))
+        self.tv.set(sel[0], 'mark', self.tv.set(sel[0], 'mark') or 'been there')
+        if 'dupe' not in self.tv.item(sel[0], 'tags'):
+            self.tv.item(sel[0], tags=('visited',))
 
         def job():
             try:

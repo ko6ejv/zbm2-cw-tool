@@ -122,6 +122,8 @@ class QSO:
         self.they_ended = False
         self.want_agn = False
         self.time_on = None
+        self.freq = 0                # radio frequency when the contact started (logged band/freq)
+        self.logged = False
         self.text = ''               # decoded text since this QSO began
         self.last_tx = ''
 
@@ -291,6 +293,24 @@ def append_log(path, record):
         if new:
             fh.write('ZBM2 CW Tool log\n<ADIF_VER:5>3.1.4 <PROGRAMID:7>ZBM2-CW <EOH>\n')
         fh.write(record)
+
+
+def worked_set(path):
+    """{(CALL, BAND)} already in the log - for dupe marks."""
+    out = set()
+    if not path or not os.path.exists(path):
+        return out
+    for rec in open(path, encoding='utf-8', errors='replace').read().upper().split('<EOR>'):
+        m = re.search(r'<CALL:\d+>(\S+)', rec)
+        b = re.search(r'<BAND:\d+>(\S+)', rec)
+        if m:
+            out.add((m.group(1), b.group(1) if b else ''))
+    return out
+
+
+def qso_complete(q, rst_sent=''):
+    """Both reports exchanged and someone said goodbye: a contact worth logging."""
+    return bool(q.call and q.rst_rcvd and (q.sent_report or rst_sent) and (q.sent_73 or q.they_ended))
 
 
 def worked_before(path, call):

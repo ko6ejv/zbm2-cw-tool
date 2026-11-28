@@ -218,6 +218,7 @@ def test_expert_mode_never_sends_but_logs(app):
     a.qso.expert = True
     a.qso.feed('KO6EJV DE W6XX W6XX K UR RST 579 NAME BOB KN ')
     a._push_fields()
+    a.eng.freq = 7030000
     a.log_qso()
     pump(root, 0.3)
     assert 'LOGGED W6XX' in a.txt.get('1.0', 'end')
@@ -293,4 +294,59 @@ def test_text_scales_with_window(app):
     small = f.actual('size')
     root.geometry('3440x1400'); pump(root, 0.5)
     assert abs(f.actual('size')) > abs(small)
+    assert not a._errors, a._errors
+
+
+
+def test_log_accuracy_and_never_lose_a_contact(app, monkeypatch):
+    import app as A
+    a, root = app, app.root
+    a.eng.freq = 7031000
+    q = a.qso
+    q._new_partner('W6XX'); a._refresh_info()                   # band captured at the start
+    a.eng.freq = 14030000                                        # user QSYs before pressing LOG
+    q.rst_rcvd, q.sent_report, q.they_ended, q.name = '579', True, True, 'BOB'
+    a._push_fields(); a._refresh_info()
+    assert a.alert and a.alert.code == 'LOG'                     # "contact complete - press LOG"
+    assert a.log_qso() is True
+    rec = open(a.cfg['log_path']).read().split('<EOR>')[-2]
+    assert '<CALL:4>W6XX' in rec and '<BAND:3>40M' in rec and '<FREQ:8>7.031000' in rec and '<RST_RCVD:3>579' in rec
+    # same call again within 15 min: asks (answer No) -> not logged twice
+    q._new_partner('W6XX'); q.freq = 7031000; q.rst_rcvd = '579'
+    a._push_fields()
+    n = open(a.cfg['log_path']).read().count('<EOR>')
+    assert a.log_qso() is False
+    assert open(a.cfg['log_path']).read().count('<EOR>') == n
+    # finished contact, partner changes before LOG -> offered, Yes logs it
+    asked = []
+    monkeypatch.setattr(A.messagebox, 'askyesno', lambda t, m, **k: asked.append(t) or t == 'Log this contact?')
+    q._new_partner('K1ABC'); q.freq = 7031000
+    q.rst_rcvd, q.sent_report, q.sent_73 = '599', True, True
+    a._push_fields(); a._refresh_info()
+    q._new_partner('N0XYZ'); a._push_fields(); a._refresh_info()
+    assert 'Log this contact?' in asked
+    assert '<CALL:5>K1ABC' in open(a.cfg['log_path']).read()
+    assert not a._errors, a._errors
+
+
+def test_spots_sorted_with_marks(app):
+    import app as A, time as _t, qso as Q
+    a, root = app, app.root
+
+    class FakeRBN:
+        connected = True
+        def on_band(self, b):
+            now = _t.time()
+            return [dict(call='K1ABC', hz=7035000, wpm=25, snr=10, t=now, kind='CQ', near=True),
+                    dict(call='W6XX', hz=7021000, wpm=20, snr=8, t=now, kind='CQ', near=True),
+                    dict(call='N0XYZ', hz=7028000, wpm=22, snr=9, t=now, kind='CQ', near=True)]
+    a.eng.rbn = FakeRBN()
+    a.eng.freq = 7030000
+    Q.append_log(a.cfg['log_path'], '<CALL:4>W6XX <BAND:3>40M <EOR>\n')
+    a.visited.add(('N0XYZ', '40M'))
+    sw = A.SpotsWindow(a, band='40M')
+    pump(root, 0.2)
+    rows = [sw.tv.item(i, 'values') for i in sw.tv.get_children()]
+    assert [r[1] for r in rows] == ['W6XX', 'N0XYZ', 'K1ABC']           # by frequency
+    assert rows[0][2] == 'LOGGED (dupe)' and rows[1][2] == 'been there' and rows[2][2] == ''
     assert not a._errors, a._errors
