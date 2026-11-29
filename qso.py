@@ -321,6 +321,11 @@ def adif_record(q, cfg, freq, rst_sent):
         'GRIDSQUARE': q.grid, 'STATION_CALLSIGN': cfg.get('call', '').upper(),
         'MY_GRIDSQUARE': cfg.get('grid', '').upper(),
     }
+    try:
+        import dxcc
+        f['COUNTRY'] = dxcc.country(q.call)
+    except Exception:
+        pass
     rec = ''.join(f'<{k}:{len(v)}>{v} ' for k, v in f.items() if v)
     return rec + '<EOR>\n', on, now
 

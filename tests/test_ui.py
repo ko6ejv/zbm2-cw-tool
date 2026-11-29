@@ -348,7 +348,7 @@ def test_spots_sorted_with_marks(app):
     pump(root, 0.2)
     rows = [sw.tv.item(i, 'values') for i in sw.tv.get_children()]
     assert [r[1] for r in rows] == ['W6XX', 'N0XYZ', 'K1ABC']           # by frequency
-    assert rows[0][2] == 'LOGGED (dupe)' and rows[1][2] == 'been there' and rows[2][2] == ''
+    assert rows[0][3] == 'LOGGED (dupe)' and rows[1][3] == 'been there' and rows[2][3] == ''
     assert not a._errors, a._errors
 
 
@@ -538,4 +538,53 @@ def test_fixed_speed_wins_when_you_pick_it(app):
     assert a.eng.tx_wpm() == 30
     a._manual_wpm_set(typed=True)                            # focus/typing with no change keeps matching
     assert a.v_match.get()
+    assert not a._errors, a._errors
+
+
+def test_spots_header_sort_and_search(app):
+    import app as A, time as _t
+    assert A.call_matches('W6XX', 'W6') and not A.call_matches('KW6X', 'W6')
+    assert A.call_matches('KO6EJV', '6') and A.call_matches('W1AW/6', '6') and not A.call_matches('W1AW', '6')
+    assert A.call_matches('K1ABC', 'K*C') and A.call_matches('N0XYZ', '*Z') and A.call_matches('X', '')
+    a = app
+
+    class FakeRBN:
+        connected = True
+        def on_band(self, b):
+            now = _t.time()
+            return [dict(call='K1ABC', hz=7035000, wpm=25, snr=10, t=now - 60, kind='CQ', near=True),
+                    dict(call='W6XX', hz=7021000, wpm=20, snr=18, t=now, kind='CQ', near=True),
+                    dict(call='KO6EJV', hz=7028000, wpm=32, snr=5, t=now - 300, kind='CQ', near=True)]
+    a.eng.rbn = FakeRBN()
+    sw = A.SpotsWindow(a, band='40M')
+    calls = lambda: [sw.tv.item(i, 'values')[1] for i in sw.tv.get_children()]
+    assert calls() == ['W6XX', 'KO6EJV', 'K1ABC']                       # by kHz
+    sw.sort_by('wpm'); assert calls() == ['KO6EJV', 'K1ABC', 'W6XX']    # fastest first
+    sw.sort_by('wpm'); assert calls() == ['W6XX', 'K1ABC', 'KO6EJV']    # click again: reversed
+    sw.sort_by('call'); assert calls() == ['K1ABC', 'KO6EJV', 'W6XX']
+    sw.sort_by('age'); assert calls()[0] == 'W6XX'                       # newest first
+    sw.v_find.set('6'); sw.refresh(rearm=False)
+    assert sorted(calls()) == ['KO6EJV', 'W6XX'] and '2 of 3' in sw.lbl.cget('text')
+    sw.v_find.set('K'); sw.refresh(rearm=False)
+    assert sorted(calls()) == ['K1ABC', 'KO6EJV']
+    assert not a._errors, a._errors
+
+
+def test_band_conditions_day_night_and_errors(app):
+    a = app
+    a._show_cond({'bands': {'80m-40m': ('Good', 'Poor')}, 'sfi': '120', 'k': '2', 'noise': 'S1', 'updated': 'x'})
+    d, n = a._cond_dots['80m-40m']
+    assert d.cget('fg') == a.COND_COL['good'] and n.cget('fg') == a.COND_COL['poor']
+    assert a._cond_dot_tips['80m-40m'][0].text == '80m-40m by DAY: Good'
+    a._show_cond({'error': 'timed out'})
+    assert a._cond_head.cget('text') == 'BANDS ?' and 'timed out' in a._cond_tip.text
+    assert not a._errors, a._errors
+
+
+def test_them_box_shows_country(app):
+    import app as A
+    a = app
+    a.qso._new_partner('JA1XYZ'); a._push_fields(); a._refresh_info()
+    assert a.lbl_country.cget('text').startswith('Japan')
+    assert A.call_matches('JA1XYZ', 'JAPAN') and not A.call_matches('W6XX', 'JAPAN')
     assert not a._errors, a._errors

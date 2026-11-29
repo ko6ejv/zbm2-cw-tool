@@ -500,3 +500,44 @@ def test_chat_room_shows_their_overs():
     assert r.flush(idle_only=True)[0] == 'FB OM'                             # they paused 3 s
     r.feed('TNX ')
     assert r.flush(idle_only=True) == (None, '')                             # still sending
+
+
+def test_band_conditions_fall_back_to_http():
+    import bandcond as B
+    import urllib.request
+    xml = ('<solar><band name="80m-40m" time="day">Fair</band><band name="80m-40m" time="night">Good</band>'
+           '<solarflux>120</solarflux><kindex>2</kindex></solar>')
+    tried = []
+
+    class R:
+        def __init__(self, b): self.b = b
+        def read(self): return self.b
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+
+    def fake(req, timeout=10, context=None):
+        tried.append(req.full_url)
+        if req.full_url.startswith('https'):
+            raise OSError('CERTIFICATE_VERIFY_FAILED')
+        return R(xml.encode())
+    orig = urllib.request.urlopen
+    urllib.request.urlopen = fake
+    try:
+        d = B.fetch()
+    finally:
+        urllib.request.urlopen = orig
+    assert d['bands']['80m-40m'] == ('Fair', 'Good') and tried[-1].startswith('http://')
+
+
+def test_country_from_callsign():
+    import dxcc
+    cases = {'KO6EJV': 'United States', 'VE7UF': 'Canada', 'JA1XYZ': 'Japan', 'KH6ABC': 'Hawaii',
+             'W1AW/KH6': 'Hawaii', 'DL/W1AW': 'Fed. Rep. of Germany', 'W1AW/6': 'United States',
+             'G4ABC': 'England', 'VK2ABC': 'Australia'}
+    for call, want in cases.items():
+        assert dxcc.country(call) == want, (call, dxcc.country(call))
+    assert dxcc.country('') == '' and dxcc.lookup('W1AW')['cont'] == 'NA'
+    import datetime as dt
+    import qso as Q
+    q = Q.QSO('KO6EJV'); q.call = 'JA1XYZ'; q.time_on = dt.datetime.now(dt.timezone.utc)
+    assert '<COUNTRY:5>Japan' in Q.adif_record(q, {'call': 'KO6EJV'}, 7030000, '599')[0]
