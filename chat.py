@@ -46,8 +46,24 @@ class ChatRoom:
         self.log_dir = os.path.join(log_dir, 'chat')
         os.makedirs(self.log_dir, exist_ok=True)
 
+    def canon(self, call):
+        """A half-copied call is the station we already know: J6BXN / KJ6BX / KJ6BKN -> KJ6BXN."""
+        if not call or call in self.buddies or call == self.my:
+            return call
+        known = [b for b in self.buddies if b != self.my]
+        if self.partner and self.partner not in known:
+            known.append(self.partner)
+        for b in sorted(known, key=lambda x: x != self.partner):     # the partner wins ties
+            if len(b) - len(call) == 1 and (b.endswith(call) or b.startswith(call)):
+                return b                                          # one letter lost at either end
+            if len(b) == len(call) and sum(x != y for x, y in zip(b, call)) == 1 \
+                    and [c for c in b if c.isdigit()] == [c for c in call if c.isdigit()]:
+                return b                                          # one letter misread
+        return call
+
     def heard(self, call, snr=0.0):
         """-> True if this is a new buddy."""
+        call = self.canon(call)
         if call == self.my:
             return False
         b = self.buddies.get(call)
@@ -88,7 +104,7 @@ class ChatRoom:
         for w in done.split():
             if is_call(w) and w != self.my:
                 if self.heard(w, snr):
-                    new.append(w)
+                    new.append(self.canon(w))
         m = None
         for m in self.END_ANY.finditer(self.seg):
             pass
@@ -110,7 +126,7 @@ class ChatRoom:
 
     def sender_of(self, seg):
         m = re.findall(r'\bDE\s+((?:[A-Z0-9]{1,4}/)?[A-Z0-9]{1,3}\d{1,2}[A-Z]{1,4}(?:/[A-Z0-9]{1,4})?)', seg)
-        m = [c for c in m if c != self.my]
+        m = [self.canon(c) for c in m if c != self.my]
         if m:
             return m[-1]
         return self.partner or ''

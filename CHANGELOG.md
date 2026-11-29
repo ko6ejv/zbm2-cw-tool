@@ -1,3 +1,7 @@
+## ZBM2 CW Tool 3.7.7
+
+- **CHAT keeps your partner when their call is half-copied.** A call missing a letter or with one letter misread (J6BXN, KJ6BKN for KJ6BXN) is now treated as the station you're already talking to, instead of a "new station" that took over the chat, the profile and the worked-before mark.
+
 ## ZBM2 CW Tool 3.7.6
 
 - **CLEAR CHAT** button in CHAT (under LOG THIS CHAT): empties the chat window and buddy list for a fresh room. Your saved chat logs are kept.

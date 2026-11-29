@@ -541,3 +541,17 @@ def test_country_from_callsign():
     import qso as Q
     q = Q.QSO('KO6EJV'); q.call = 'JA1XYZ'; q.time_on = dt.datetime.now(dt.timezone.utc)
     assert '<COUNTRY:5>Japan' in Q.adif_record(q, {'call': 'KO6EJV'}, 7030000, '599')[0]
+
+
+def test_chat_half_copied_call_is_the_same_station():
+    import tempfile
+    from chat import ChatRoom
+    r = ChatRoom('KO6EJV', tempfile.mkdtemp())
+    seg, who, new = r.feed('KO6EJV DE KJ6BXN NAME HR STEPHEN K ')
+    assert who == 'KJ6BXN' and r.partner == 'KJ6BXN' and new == ['KJ6BXN']
+    seg, who, new = r.feed('KO6EJV DE J6BXN PWR HR 100W K ')           # lost the K
+    assert who == 'KJ6BXN' and new == [] and set(r.buddies) == {'KJ6BXN'}
+    seg, who, new = r.feed('KO6EJV DE KJ6BKN TNX K ')                   # one letter misread
+    assert who == 'KJ6BXN' and set(r.buddies) == {'KJ6BXN'}
+    seg, who, new = r.feed('CQ DE W6XX K ')                             # a different station stays different
+    assert who == 'W6XX' and 'W6XX' in r.buddies
