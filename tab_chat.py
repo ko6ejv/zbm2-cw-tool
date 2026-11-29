@@ -103,6 +103,10 @@ class ChatTab:
                              highlightthickness=1, highlightbackground=DIM)
         self.prof.pack(fill='both', expand=True)
         ttk.Button(side, text='LOG THIS CHAT', command=self.log_chat).pack(fill='x', pady=(6, 0))
+        bc = ttk.Button(side, text='CLEAR CHAT', command=lambda: self.clear('Chat cleared.'))
+        bc.pack(fill='x', pady=(6, 0))
+        Tip(bc, 'Empty the chat window and the buddy list and start a fresh room. Happens by itself when you '
+                'change band. Your saved chat logs are kept.')
 
         # quick fills
         self.qf = tk.Frame(parent, bg=BG)
@@ -291,6 +295,21 @@ class ChatTab:
             lines.append(f'(lookup: {lk["source"]})')
         self.prof.config(text='\n'.join(lines))
         self.lbl_room.config(text=f' ROOM {self.app.freq / 1e6:.3f} MHz | chatting with {call} ')
+
+    def clear(self, why='Chat cleared.'):
+        """Fresh room: empty the window, buddy list and profile; forget the partner and any half-copied over."""
+        self.txt.delete('1.0', 'end')
+        for iid in self.tree.get_children():
+            self.tree.delete(iid)
+        self.prof.config(text='Click a station in the buddy list.')
+        r = self.room
+        r.buddies.clear()
+        r.partner, r.seg = '', ''
+        self.app.eng.room_log = []
+        self.sent_words = []
+        self.my_open, self.my_text = False, ''
+        self.lbl_sending.config(text='')
+        self.sys(why)
 
     def _tick(self):
         for c in list(self.room.buddies):

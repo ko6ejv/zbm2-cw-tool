@@ -588,3 +588,23 @@ def test_them_box_shows_country(app):
     assert a.lbl_country.cget('text').startswith('Japan')
     assert A.call_matches('JA1XYZ', 'JAPAN') and not A.call_matches('W6XX', 'JAPAN')
     assert not a._errors, a._errors
+
+
+def test_chat_clear_and_new_room_on_band_change(app):
+    a = app
+    t = a.tabs.get('chat')
+    if t is None:
+        return
+    t.bubble('KJ6BXN', 'HW CPY? K')
+    t.room.heard('KJ6BXN'); t._upsert('KJ6BXN'); t.room.partner = 'KJ6BXN'
+    assert 'HW CPY' in t.txt.get('1.0', 'end') and t.tree.get_children()
+    t.clear()
+    assert 'HW CPY' not in t.txt.get('1.0', 'end') and not t.tree.get_children() and not t.room.partner
+    t.bubble('W6XX', 'CQ CQ K')
+    a.eng.rig_ok = True
+    a.eng.freq = 7030000; a._event('rig', None)
+    a.eng.freq = 14030000; a._event('rig', None)              # 40 m -> 20 m: fresh room
+    assert 'CQ CQ' not in t.txt.get('1.0', 'end') and 'Band changed to 20M' in t.txt.get('1.0', 'end')
+    a.eng.freq = 14031000; a._event('rig', None)              # tuning within the band keeps it
+    assert 'Band changed' in t.txt.get('1.0', 'end')
+    assert not a._errors, a._errors
