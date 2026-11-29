@@ -1587,6 +1587,10 @@ class App:
                 self.lbl_freq.config(text=f'{f // 1000000}.{(f // 1000) % 1000:03d}.{(f % 1000) // 10:02d}')
                 self.lbl_rig.config(text=f'{self.mode}  {Q.band_for(f)} | {self.rig.name}  [OK]')
                 b = Q.band_for(f)
+                if b and getattr(self, '_last_band', None) not in (None, b) and 'chat' in self.tabs:
+                    self.tabs['chat'].clear(f'Band changed to {b} - new room.')
+                if b:
+                    self._last_band = b
                 foc = str(self.root.tk.call('focus'))             # focus_get() raises while a list is open
                 if b in BAND_CW and not foc.startswith(str(self.cb_band)) and 'popdown' not in foc:
                     self.v_band.set(b)
