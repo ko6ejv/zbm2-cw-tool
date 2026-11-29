@@ -1,3 +1,10 @@
+## ZBM2 CW Tool 3.7.5
+
+- **Rig Setup SAVE / CANCEL fixed:** they sit on a bar at the bottom of the window and are always on screen (before, long tabs pushed them off the bottom). Bigger buttons, Ctrl+S saves, Esc cancels. Long tabs scroll with the mouse wheel, and the window and its text grow on big screens.
+- **SPOTS:** click any column heading to sort (click again to reverse). New **Find** box: W6 = calls starting W6, 6 = call area 6, JAPAN = a country, K*6* = a pattern. New Country column. The list is dark like the rest of the app.
+- **Country in THEM:** their country (with continent and CQ zone) shows under their callsign, worked out from the callsign with no internet needed. Portable calls count where they are (DL/W1AW = Germany). The country is saved in your log too.
+- **Band conditions:** DAY and NITE headings over the dots; hover a dot for "80m-40m at NIGHT: Fair". If hamqsl.com can't be reached it shows BANDS ? in red with the reason, and it now tries other ways to connect.
+
 ## ZBM2 CW Tool 3.7.4
 
 - **CHAT room shows the other station.** Their overs used to vanish when static followed their K. Now each over shows as soon as they send K / KN / BK / SK, when you start sending, or after they pause 3 seconds. Pure static is left out.
