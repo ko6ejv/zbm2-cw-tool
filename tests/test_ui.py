@@ -458,26 +458,18 @@ def test_manual_tuning_for_remote_ops(app):
 
 
 
-def test_radio_volume_and_mute(app):
-    import rigcontrol as RC
+def test_hear_radio_on_pc_with_mute(app):
     a, root = app, app.root
-
-    class FakeRig(RC.NoRig):
-        def __init__(self):
-            self.af = []
-        def get_freq(self):
-            return 7030000
-        def get_af(self):
-            return 0.4
-        def set_af(self, v):
-            self.af.append(round(v, 2)); return True
-    r = a.eng.rig = FakeRig()
-    pump(root, 2.5)                                         # rig loop reads the volume once
-    assert round(a.sc_af.get()) == 40
-    a.toggle_mute(); pump(root, 0.4)
-    assert r.af[-1] == 0.0 and a.btn_mute.cget('text') == 'MUTED'
-    a.toggle_mute(); pump(root, 0.4)
-    assert r.af[-1] == 0.4 and a.btn_mute.cget('text') == 'MUTE'
+    started = []
+    L = a.eng.listen
+    L.start = lambda dev, fs, forbid=None: (started.append(dev), setattr(L, 'stream', object()),
+                                            setattr(L, 'device_name', 'Speakers'))[-1] or (True, 'ok')
+    assert a.btn_mute.cget('text') == 'MUTED' and not L.on            # off by default
+    assert a.toggle_mute() and L.on and a.btn_mute.cget('text') == 'ON' and started
+    a.sc_af.set(30); pump(root, 0.1)
+    assert abs(L.volume - 0.3) < 0.02 and a.cfg['listen_vol'] == 30
+    a.toggle_mute()
+    assert not L.on and a.btn_mute.cget('text') == 'MUTED'
     assert not a._errors, a._errors
 
 

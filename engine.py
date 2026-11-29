@@ -107,6 +107,8 @@ class Engine:
         os.makedirs(self.data_dir, exist_ok=True)
         self.ender = Ender(cfg['call'])
         self.monitor = CopyMonitor()
+        from monitor import Monitor
+        self.listen = Monitor()                  # radio audio -> PC speakers (remote operators)
         self.rec = Recorder(cfg['rec_seconds'])
         self.earcons = Earcons(on_flash=lambda t: emit('flash', t))
         self.lookup = None
@@ -203,6 +205,8 @@ class Engine:
                 self._new_decoder(fs)
                 name = sd.query_devices(self.stream.device)['name']
                 self.status(f'RX audio: {name} ({self.cfg["audio_in_ch"]}) @ {fs} Hz')
+                if self.cfg.get('listen_on'):
+                    self.set_listen(True)
                 return
             except Exception as e:
                 err = e
@@ -246,7 +250,30 @@ class Engine:
         self.skimmer = Skimmer(fs_in=fs)
         self.rec.set_rate(fs, self.cfg.get('rec_seconds', 120))
 
+    def set_listen(self, on, volume=None):
+        """Hear the radio through this PC (or the remote PC you're connected from). -> (ok, message)"""
+        L = self.listen
+        if volume is not None:
+            L.volume = max(0.0, min(1.0, float(volume)))
+            self.cfg['listen_vol'] = round(L.volume * 100)
+        self.cfg['listen_on'] = bool(on)
+        if not on:
+            L.on = False
+            return True, 'PC audio muted'
+        if self.sim:
+            return False, 'Simulator audio already plays through your speakers'
+        if L.stream is None or L.fs != self.fs:
+            dev = find_dev(self.cfg.get('listen_out') or self.cfg.get('sidetone_out', ''), 'output')
+            ok, msg = L.start(dev, self.fs, forbid=find_dev(self.cfg.get('audio_out', ''), 'output'))
+            if not ok:
+                self.cfg['listen_on'] = False
+                return False, msg
+        L.volume = self.cfg.get('listen_vol', 70) / 100 if volume is None else L.volume
+        L.on = True
+        return True, f'Hearing the radio on {L.device_name}'
+
     def stop_audio(self):
+        self.listen.stop()
         if self.sim:
             self.sim.stop()
         if self.stream:
@@ -264,6 +291,7 @@ class Engine:
             x *= 10 ** (g / 20)
             np.clip(x, -1.0, 1.0, out=x)
         self._feed_block(x)
+        self.listen.push(x)
 
     def _feed_block(self, x):
         try:

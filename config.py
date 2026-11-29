@@ -33,7 +33,8 @@ DEFAULTS = {
     'ptt_lead_ms': 100, 'ptt_tail_ms': 50, 'hamlib_ptt': 'RIG',
     'setup_done': False, 'profile': '', 'seen_version': '',
     'expert_mode': False, 'tour_done': False,
-    'auto_rig_mode': True,                 # put the radio in CW (or DATA-U for tone keying) on start, BAND and SPOTS
+    'auto_rig_mode': True,
+    'listen_on': False, 'listen_vol': 70, 'listen_out': '',   # hear the radio through the PC speakers                 # put the radio in CW (or DATA-U for tone keying) on start, BAND and SPOTS
     'text_size': 1.0,                      # extra text size on top of window scaling: 1, 1.25, 1.5                  # operator sends with own paddle/keyer; app decodes + logs, never keys
     'tone': 700, 'auto_tone': True, 'spec_span': 600, 'plain_english': True,
     # speed

@@ -318,20 +318,23 @@ class App:
         self.lbl_conf.pack(side='left', padx=(6, 0))
         Tip(self.lbl_conf, 'How well we are copying them: GOOD / SHAKY / LOST. Based on signal-to-noise '
                            'and how many characters we could not read.')
-        self.btn_mute = tk.Button(meter, text='MUTE', bg=PANEL, fg=FG, activebackground=ACC, relief='solid',
-                                  bd=1, font=F(-16), cursor='hand2', command=self.toggle_mute, padx=6)
+        on = bool(self.cfg.get('listen_on'))
+        self.btn_mute = tk.Button(meter, text='ON' if on else 'MUTED', bg=RX if on else TX, fg=BG,
+                                  activebackground=ACC, relief='flat', bd=0, font=F(-16), cursor='hand2',
+                                  command=self.toggle_mute, padx=8)
         self.btn_mute.pack(side='right', padx=(4, 10))
-        self.v_af = tk.DoubleVar(value=-1)
         self.sc_af = ttk.Scale(meter, from_=0, to=100, orient='horizontal', length=140,
-                               command=lambda _v: self._af_moved())
+                               command=lambda _v: self._listen_moved())
+        self._listen_quiet = True                    # setting the slider must not switch listening on
+        self.sc_af.set(self.cfg.get('listen_vol', 70))
         self.sc_af.pack(side='right')
-        l_af = tk.Label(meter, text='RADIO VOL', bg=PANEL, fg=DIM, font=F(-16))
+        l_af = tk.Label(meter, text='HEAR RADIO ON PC', bg=PANEL, fg=DIM, font=F(-16))
         l_af.pack(side='right', padx=(10, 4))
-        for w_ in (l_af, self.sc_af):
-            Tip(w_, "The radio's speaker volume (AF gain) by CAT - for when you're not at the radio. "
-                    'MUTE silences it; click again to bring the volume back. Decoding is not affected.')
-        self._af_muted_from = None
-        self._af_from_radio(None)               # enabled once the radio reports its volume
+        for w_ in (l_af, self.sc_af, self.btn_mute):
+            Tip(w_, "Play the radio's audio through this computer's speakers - and, over Remote Desktop / "
+                    "AnyDesk / Chrome Remote Desktop, on the computer you're sitting at. Slider = volume, "
+                    'button = mute. Pick the speakers in Rig Setup > Audio. Decoding is never affected.')
+        self.root.after(500, lambda: setattr(self, '_listen_quiet', False))
         self.rx_conds = {}
         self.lbl_rxcond = tk.Label(meter, text='', bg=PANEL, fg=ACC, font=F(-16), width=14, anchor='w')
         self.lbl_rxcond.pack(side='left', padx=(6, 0))
@@ -756,52 +759,27 @@ class App:
         except Exception:
             pass
 
-    # ---------- radio volume (remote operators) ----------
-    def _af_from_radio(self, v):
-        self._af_quiet = True
-        try:
-            if v is None:
-                self.sc_af.state(['disabled'])
-                self.btn_mute.config(state='disabled')
-            else:
-                self.sc_af.state(['!disabled'])
-                self.btn_mute.config(state='normal')
-                self.sc_af.set(round(v * 100))
-        finally:
-            self._af_quiet = False
-
-    def _af_moved(self):
-        if getattr(self, '_af_quiet', False):
+    # ---------- hear the radio on this PC (remote operators) ----------
+    def _listen_moved(self):
+        if getattr(self, '_listen_quiet', False) or not hasattr(self, 'btn_mute'):
             return
-        if self._af_muted_from is not None:            # moving the slider un-mutes
-            self._af_muted_from = None
-            self.btn_mute.config(text='MUTE', bg=PANEL, fg=FG)
-        if getattr(self, '_af_job', None):
-            self.root.after_cancel(self._af_job)
-        self._af_job = self.root.after(150, lambda: self._af_send(self.sc_af.get() / 100))
-
-    def _af_send(self, v):
-        self._af_job = None
-
-        def job():
-            try:
-                self.eng.set_af(v)
-            except Exception as ex:
-                msg = f'Volume: {ex}'
-                self._ui(lambda: self.set_status(msg, err=True))
-        threading.Thread(target=job, daemon=True).start()
+        v = self.sc_af.get() / 100
+        self.eng.listen.volume = v
+        self.cfg['listen_vol'] = round(v * 100)
+        if not self.cfg.get('listen_on') and v > 0:      # turning it up = you want to hear it
+            self.toggle_mute()
 
     def toggle_mute(self):
-        if self._af_muted_from is None:
-            self._af_muted_from = self.sc_af.get() / 100 or 0.3
-            self.btn_mute.config(text='MUTED', bg=TX, fg=BG)
-            self._af_send(0.0)
-            self.set_status('Radio speaker muted (decoding keeps running). Click MUTED to turn it back on.')
-        else:
-            v, self._af_muted_from = self._af_muted_from, None
-            self.btn_mute.config(text='MUTE', bg=PANEL, fg=FG)
-            self._af_send(v)
-            self.set_status(f'Radio volume back to {round(v * 100)}')
+        on = not self.cfg.get('listen_on')
+        ok, msg = self.eng.set_listen(on, self.sc_af.get() / 100)
+        on = on and ok
+        self.btn_mute.config(text='ON' if on else 'MUTED', bg=RX if on else TX)
+        self.set_status(msg, err=not ok)
+        try:
+            save_cfg(self.cfg)
+        except Exception:
+            pass
+        return ok
 
     # ---------- clear spot to call CQ ----------
     def find_open_freq(self):
@@ -1562,8 +1540,6 @@ class App:
             self.morse.rx(*val)
         elif kind == 'rxtext':
             self.morse.rx_text(*val)
-        elif kind == 'af':
-            self._af_from_radio(val)
         elif kind == 'bandcond':
             self._show_cond(val)
         elif kind == 'rbn':
@@ -2227,6 +2203,8 @@ class SettingsDialog:
         self._entry(t, 'ptt_lead_ms', 'PTT lead time (ms)', width=6)
         self._entry(t, 'ptt_tail_ms', 'PTT tail time (ms)', width=6)
         self._combo(t, 'sidetone_out', 'Sidetone speakers (NOT the rig)', self.outs, self.c['sidetone_out'], width=50)
+        self._combo(t, 'listen_out', 'Hear the radio on this PC through (NOT the rig)', [''] + list(self.outs),
+                    self.c.get('listen_out', ''), width=50)
         r = tk.Frame(t, bg=BG)
         r.pack(fill='x', padx=10, pady=8)
         ttk.Button(r, text='Windows Sound settings', command=lambda: os.system('start mmsys.cpl')
@@ -2489,7 +2467,7 @@ class SettingsDialog:
         c['ptt_lead_ms'], c['ptt_tail_ms'] = int(g('ptt_lead_ms')), int(g('ptt_tail_ms'))
         for k in ('hamlib_dir', 'cat_port', 'cat_databits', 'cat_stopbits', 'cat_dtr', 'cat_rts',
                   'rigctld_host', 'key_port', 'key_line', 'ptt_port', 'audio_in', 'audio_out',
-                  'sidetone_out', 'gt_host', 'log_path'):
+                  'sidetone_out', 'listen_out', 'gt_host', 'log_path'):
             c[k] = g(k).split('  ')[0].strip() if k.endswith('port') and k != 'rigctld_port' else g(k).strip()
         c['cat_baud'] = int(g('cat_baud'))
         c['rigctld_port'] = int(g('rigctld_port_ex') if c['cat_backend'] == 'hamlib_existing'
