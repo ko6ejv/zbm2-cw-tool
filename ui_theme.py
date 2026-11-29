@@ -130,6 +130,7 @@ def apply_theme(root):
     root.option_add('*TCombobox*Listbox.selectForeground', BG)
     root.option_add('*TCombobox*Listbox.font', F(-16))
     root.option_add('*TCombobox.font', F(-16))
+    root.option_add('*Entry.font', F(-16))
     root.option_add('*Entry.highlightThickness', 1)
     root.option_add('*Entry.highlightBackground', DIM)
     root.option_add('*Entry.highlightColor', ACC)

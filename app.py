@@ -2254,7 +2254,21 @@ class SettingsDialog:
         w.configure(bg=BG)
         w.transient(app.root)
         w.grab_set()
-        w.geometry('1040x700')
+        k = __import__('ui_theme').SCALE
+        sw, sh = w.winfo_screenwidth(), w.winfo_screenheight()
+        w.geometry(f'{min(int(1100 * k), sw - 40)}x{min(int(760 * k), sh - 80)}+20+20')
+        w.minsize(700, 420)
+        # Save / Cancel first, docked at the bottom: always on screen however long a tab gets
+        bf = tk.Frame(w, bg=PANEL, highlightthickness=1, highlightbackground=DIM)
+        bf.pack(side='bottom', fill='x')
+        self.lbl_save = tk.Label(bf, text='Changes take effect when you press SAVE.', bg=PANEL, fg=DIM, font=F(-16))
+        self.lbl_save.pack(side='left', padx=12)
+        ttk.Button(bf, text='SAVE  (Ctrl+S)', style='Send.TButton', command=self.save).pack(side='right', padx=10,
+                                                                                         pady=8, ipadx=10, ipady=4)
+        ttk.Button(bf, text='CANCEL  (Esc)', command=self.cancel).pack(side='right', pady=8, ipadx=6, ipady=4)
+        w.bind('<Control-s>', lambda e: self.save())
+        w.bind('<Control-S>', lambda e: self.save())
+        w.bind('<Escape>', lambda e: self.cancel())
         self.ins = [''] + dev_labels('input')
         self.outs = [''] + dev_labels('output')
         self.v = {}
@@ -2282,7 +2296,7 @@ class SettingsDialog:
         t = self.t_radio
         self._combo(t, 'cat_backend', 'Rig control', [x[1] for x in CAT_CHOICES],
                     _lbl(CAT_CHOICES, self.c['cat_backend']), width=52, cb=self._radio_vis)
-        self._entry(t, 'max_power_w', "Radio's maximum power (W) - for the POWER box", width=6)
+        self._entry(t, 'max_power_w', 'Radio max power (W)', width=6)
         self.f_hl = tk.Frame(t, bg=BG)
         self.f_ex = tk.Frame(t, bg=BG)
         self.f_om = tk.Frame(t, bg=BG)
@@ -2479,10 +2493,6 @@ class SettingsDialog:
                          'is no credential store).', bg=BG, fg=DIM,
                  font=F(-16)).pack(anchor='w', padx=10)
 
-        bf = tk.Frame(w, bg=BG)
-        bf.pack(fill='x', pady=(0, 10))
-        ttk.Button(bf, text='Save', style='Send.TButton', command=self.save).pack(side='right', padx=10)
-        ttk.Button(bf, text='Cancel', command=self.cancel).pack(side='right')
         w.protocol('WM_DELETE_WINDOW', self.cancel)
 
         self._refresh_ports()
@@ -2492,8 +2502,42 @@ class SettingsDialog:
 
     # ---------- widget helpers ----------
     def _tab(self, nb, title):
-        f = tk.Frame(nb, bg=BG)
-        nb.add(f, text=title)
+        """A tab whose contents scroll (mouse wheel or scrollbar) when they don't fit."""
+        outer = tk.Frame(nb, bg=BG)
+        nb.add(outer, text=title)
+        cv = tk.Canvas(outer, bg=BG, highlightthickness=0)
+        sb = ttk.Scrollbar(outer, orient='vertical', command=cv.yview)
+        f = tk.Frame(cv, bg=BG)
+        win = cv.create_window(0, 0, window=f, anchor='nw')
+        cv.configure(yscrollcommand=sb.set)
+        cv.pack(side='left', fill='both', expand=True)
+
+        def fit(_e=None):
+            cv.configure(scrollregion=(0, 0, f.winfo_reqwidth(), f.winfo_reqheight()))
+            cv.itemconfigure(win, width=cv.winfo_width())
+            if f.winfo_reqheight() > cv.winfo_height() + 2:
+                if not sb.winfo_ismapped():
+                    sb.pack(side='right', fill='y', before=cv)
+            elif sb.winfo_ismapped():
+                sb.pack_forget()
+                cv.yview_moveto(0)
+        f.bind('<Configure>', fit)
+        cv.bind('<Configure>', fit)
+
+        def wheel(e):
+            if sb.winfo_ismapped():
+                cv.yview_scroll(-1 if (getattr(e, 'delta', 0) > 0 or e.num == 4) else 1, 'units')
+
+        def on(_e):                     # wheel scrolls this tab only while the mouse is over it
+            for ev in ('<MouseWheel>', '<Button-4>', '<Button-5>'):
+                cv.bind_all(ev, wheel)
+
+        def off(_e):
+            for ev in ('<MouseWheel>', '<Button-4>', '<Button-5>'):
+                cv.unbind_all(ev)
+        outer.bind('<Enter>', on)
+        outer.bind('<Leave>', off)
+        outer.bind('<Destroy>', off)
         return f
 
     def _row(self, parent, label):
