@@ -466,6 +466,7 @@ def test_hear_radio_on_pc_with_mute(app):
                                             setattr(L, 'device_name', 'Speakers'))[-1] or (True, 'ok')
     assert a.btn_mute.cget('text') == 'MUTED' and not L.on            # off by default
     assert a.toggle_mute() and L.on and a.btn_mute.cget('text') == 'ON' and started
+    a._listen_quiet = False                                              # start-up guard over
     a.sc_af.set(30); pump(root, 0.1)
     assert abs(L.volume - 0.3) < 0.02 and a.cfg['listen_vol'] == 30
     a.toggle_mute()
