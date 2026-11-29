@@ -1,3 +1,8 @@
+## ZBM2 CW Tool 3.7.3
+
+- **World Radio League logbook:** paste your WRL API key in Rig Setup > Online (WRL: Integrations > Developer API > Generate API key), press **Test WRL key**, and tick **Auto-upload to World Radio League**. Every contact you LOG goes straight into your WRL logbook (call, time, frequency, band, CW, both reports, name, QTH, grids, power, POTA parks). Contacts already there are recognised, not doubled.
+- GridTracker now shows what you're sending while you transmit.
+
 ## ZBM2 CW Tool 3.7.2
 
 - **2 m in the BAND list.** It lands on 144.050 MHz (the CW calling frequency, above the EME/weak-signal stretch); CLEAR FREQ looks for an open spot between 144.020 and 144.100. All license classes can use it.

@@ -532,8 +532,10 @@ class Engine:
             if now - last_hb > 15:
                 self.gt.heartbeat()
                 last_hb = now
+            busy = self.tx.busy.is_set()
             self.gt.status(self.freq, self.cfg['call'], self.cfg['grid'][:4] if self.cfg['grid'] else '',
-                           self.qso.call, self.qso.grid, self.tx.busy.is_set(), self.cfg['tone'])
+                           self.qso.call, self.qso.grid, busy, self.cfg['tone'],
+                           tx_msg=getattr(self, 'gt_tx_text', '') if busy else '')
             time.sleep(1.0)
 
     # ---- band conditions (N0NBH / hamqsl.com), every 30 min when online ----
@@ -814,6 +816,7 @@ class Engine:
             except Exception:
                 pass
         self.qso.note_sent(text)
+        self.gt_tx_text = text                   # GridTracker shows what you're sending
         self.tx.send(text)
         return True
 
@@ -862,6 +865,12 @@ class Engine:
                     self.status('QRZ Logbook: uploaded')
                 except Exception as e:
                     self.status(f'QRZ Logbook upload failed: {e}', err=True)
+            if c.get('auto_wrl_upload') and c.get('wrl_api_key'):
+                try:
+                    r = ON.wrl_upload(c['wrl_api_key'], rec, getattr(self, 'power_w', None))
+                    self.status(f'World Radio League: {r}')
+                except Exception as e:
+                    self.status(f'World Radio League upload failed: {e}', err=True)
             if c.get('auto_lotw_upload') and c.get('tqsl_location'):
                 ok, msg = ON.lotw_upload(ON.find_tqsl(c.get('tqsl_path', '')), c['tqsl_location'], [rec])
                 self.status(f'LoTW: {msg}', err=not ok)

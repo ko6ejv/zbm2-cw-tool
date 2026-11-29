@@ -449,3 +449,33 @@ def test_two_meters_band():
         assert Q.band_start('2M', lic) == (144050000, True)
         assert Q.cw_allowed(144060000, lic)[0]
     assert all(144020000 <= f <= 144100000 for f, _ in Q.open_freqs('2M', 'Technician', []))
+
+
+def test_world_radio_league_upload():
+    import datetime as dt
+    import online as ON
+    import qso as Q
+    q = Q.QSO('KO6EJV')
+    q.call, q.rst_rcvd, q.name, q.qth, q.grid = 'W1AW', '579', 'BOB', 'NEWINGTON', 'FN31pr'
+    q.time_on = dt.datetime(2026, 11, 28, 21, 5, 9, tzinfo=dt.timezone.utc)
+    rec, _, _ = Q.adif_record(q, {'call': 'KO6EJV', 'grid': 'DM12ls'}, 7031000, '599')
+    b = ON.wrl_contact(rec, 25)
+    assert b['programId'] == 'ZBM2-CW' and b['call'] == 'W1AW' and b['mode'] == 'CW'
+    assert b['timestamp'] == {'qsoDate': '20261128', 'timeOn': '210509'}
+    assert b['freq'] == 7.031 and b['band'] == '40m' and b['rstSent'] == '599' and b['rstRcvd'] == '579'
+    assert b['gridsquare'] == 'FN31pr' and b['myGridsquare'] == 'DM12LS' and b['txPwr'] == '25'
+    assert b['stationCallsign'] == 'KO6EJV' and b['name'] == 'BOB'
+    assert 'gridsquare' not in ON.wrl_contact(rec.replace('FN31pr', 'XX'))           # bad grid left out
+    calls, orig = [], ON._wrl
+    for code, j, want in [(201, {}, 'logged'), (409, {'error': {'code': 'DUPLICATE_CONTACT'}}, 'already logged')]:
+        ON._wrl = lambda m, p, k, body=None, c=code, jj=j: (calls.append((m, p, body)), (c, jj))[1]
+        assert ON.wrl_upload('wrl_live_x', rec) == want
+    assert calls[0][:2] == ('POST', '/contacts')
+    ON._wrl = lambda m, p, k, body=None: (401, {'error': {'code': 'UNAUTHORIZED'}})
+    try:
+        ON.wrl_upload('bad', rec)
+        assert False
+    except RuntimeError as e:
+        assert 'API key' in str(e)
+    finally:
+        ON._wrl = orig

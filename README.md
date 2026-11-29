@@ -147,7 +147,7 @@ The Rig Setup screen works like Winlink Express / VARA / WSJT-X:
 ## Integrations
 - **GridTracker** (WSJT-X UDP protocol on port 2237): status, heard stations, and logged QSOs.
 - **QRZ.com XML** (subscription) or **HamQTH** (free) callsign lookups fill in name, QTH and grid automatically.
-- **QRZ Logbook** API upload, and **LoTW** upload through your own TQSL certificate, plus confirmation download.
+- **World Radio League** logbook upload (API key), **QRZ Logbook** API upload, and **LoTW** upload through your own TQSL certificate, plus confirmation download.
 
 ## Staying legal
 Nothing transmits without a keypress from you. AUTO CQ is something you turn on and supervise, so you stay the control operator. The app adds station ID for you and refuses to transmit outside your license class's CW segments when CAT is connected. That **License guard** is a checkbox on the main screen (top right); turn it off and a red GUARD OFF marker stays up so you know you're on your own.

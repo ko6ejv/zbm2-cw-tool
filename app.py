@@ -2313,9 +2313,15 @@ class SettingsDialog:
         tk.Entry(r, textvariable=self.v['tqsl_path'], bg=PANEL, fg=FG, insertbackground=FG, relief='flat',
                  width=40).pack(side='left', ipady=2)
         self._entry(t, 'tqsl_location', 'TQSL station location name')
+        tk.Label(t, text='World Radio League (worldradioleague.com: Integrations > Developer API > Generate API key)',
+                 bg=BG, fg=ACC, font=F(-16)).pack(anchor='w', padx=10, pady=(8, 0))
+        self._entry(t, 'wrl_api_key', 'WRL API key (wrl_live_...)', show='*')
+        rw = self._row(t, '')
+        ttk.Button(rw, text='Test WRL key', command=self._test_wrl).pack(side='left')
         self._check(t, 'auto_lookup', 'Look up callsigns automatically')
         self._check(t, 'auto_qrz_upload', 'Auto-upload to QRZ Logbook')
         self._check(t, 'auto_lotw_upload', 'Auto-upload to LoTW (TQSL)')
+        self._check(t, 'auto_wrl_upload', 'Auto-upload to World Radio League')
         r = tk.Frame(t, bg=BG)
         r.pack(fill='x', padx=10, pady=6)
         ttk.Button(r, text='Test lookup (W1AW)', command=self._test_lookup).pack(side='left')
@@ -2358,6 +2364,21 @@ class SettingsDialog:
         r = self._row(parent, label)
         self.v[key] = tk.BooleanVar(value=bool(self.c[key]))
         ttk.Checkbutton(r, variable=self.v[key]).pack(side='left')
+
+    def _test_wrl(self):
+        key = self.v['wrl_api_key'].get().strip()
+        if not key:
+            messagebox.showinfo('World Radio League', 'Paste your WRL API key first.', parent=self.w)
+            return
+
+        def job():
+            try:
+                msg, err = 'World Radio League: ' + ON.wrl_test(key), False
+            except Exception as e:
+                msg, err = f'World Radio League: {e}', True
+            self.app._ui(lambda: (messagebox.showerror if err else messagebox.showinfo)(
+                'World Radio League', msg, parent=self.w))
+        threading.Thread(target=job, daemon=True).start()
 
     def _test_lookup(self):
         c = self._collect()
@@ -2528,7 +2549,7 @@ class SettingsDialog:
         c['min_wpm'], c['max_wpm'] = int(g('min_wpm')), int(g('max_wpm'))
         c['gt_enable'] = bool(g('gt_enable'))
         c['gt_port'] = int(g('gt_port'))
-        for k in ('expert_mode', 'auto_rig_mode', 'bandcond_enable', 'rbn_enable', 'update_check', 'earcons_on', 'earcons_startup_only', 'earcon_speak', 'rec_autosave', 'auto_lookup', 'auto_qrz_upload',
+        for k in ('expert_mode', 'auto_rig_mode', 'bandcond_enable', 'rbn_enable', 'update_check', 'earcons_on', 'earcons_startup_only', 'earcon_speak', 'rec_autosave', 'auto_lookup', 'auto_qrz_upload', 'auto_wrl_upload',
                   'auto_lotw_upload'):
             c[k] = bool(g(k))
         c['earcon_pitch'], c['earcon_wpm'] = int(g('earcon_pitch')), int(g('earcon_wpm'))
@@ -2537,7 +2558,7 @@ class SettingsDialog:
         for k in ('chat_rig', 'chat_ant', 'chat_pwr', 'chat_age', 'chat_lic', 'tqsl_location'):
             c[k] = g(k).strip().upper() if k.startswith('chat') else g(k).strip()
         for k in ('qrz_user', 'qrz_pass', 'qrz_logbook_key', 'hamqth_user', 'hamqth_pass', 'lotw_user',
-                  'lotw_pass', 'tqsl_path'):
+                  'lotw_pass', 'tqsl_path', 'wrl_api_key'):
             c[k] = g(k).strip()
         c['rig_model'] = self._model_no()
         lbl = self.v_model.get()

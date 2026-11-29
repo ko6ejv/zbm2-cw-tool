@@ -1,4 +1,5 @@
-"""Online services: QRZ XML + HamQTH lookups, QRZ Logbook upload, LoTW (TQSL) upload + confirmations.
+"""Online services: QRZ XML + HamQTH lookups, QRZ Logbook / World Radio League upload, LoTW (TQSL) upload +
+confirmations.
 
 All calls are blocking; the app runs them on worker threads.
 """
@@ -7,6 +8,7 @@ import os
 import re
 import subprocess
 import tempfile
+import urllib.error
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
@@ -152,6 +154,89 @@ def qrz_logbook_upload(api_key, adif_record):
     if fields.get('RESULT') not in ('OK', 'REPLACE'):
         raise RuntimeError(fields.get('REASON') or resp[:120])
     return fields.get('LOGID', '')
+
+
+# ---------------- World Radio League ----------------
+WRL_API = 'https://api.worldradioleague.com/v1'
+
+
+def adif_fields(rec):
+    """'<CALL:4>W1AW <BAND:3>40M ...' -> {'CALL': 'W1AW', 'BAND': '40M', ...}"""
+    out, i = {}, 0
+    for m in re.finditer(r'<([A-Za-z_]+):(\d+)(?::[A-Za-z])?>', rec):
+        if m.start() < i:
+            continue
+        n = int(m.group(2))
+        out[m.group(1).upper()] = rec[m.end():m.end() + n]
+        i = m.end() + n
+    return out
+
+
+def wrl_contact(rec, power_w=None):
+    """ADIF record -> World Radio League POST /v1/contacts body."""
+    f = adif_fields(rec)
+    t = (f.get('TIME_ON', '') + '00')[:6] if len(f.get('TIME_ON', '')) == 4 else f.get('TIME_ON', '')
+    body = {'programId': 'ZBM2-CW', 'call': f['CALL'], 'timestamp': {'qsoDate': f['QSO_DATE'], 'timeOn': t},
+            'freq': round(float(f.get('FREQ') or 0), 6), 'band': f.get('BAND', '').lower(), 'mode': f.get('MODE', 'CW')}
+    opt = {'stationCallsign': 'STATION_CALLSIGN', 'rstSent': 'RST_SENT', 'rstRcvd': 'RST_RCVD', 'name': 'NAME',
+           'qth': 'QTH', 'state': 'STATE'}
+    for k, a in opt.items():
+        if f.get(a):
+            body[k] = f[a][:{'name': 255, 'qth': 100, 'state': 50}.get(k, 10 if k.startswith('rst') else 20)]
+    for k, a in (('gridsquare', 'GRIDSQUARE'), ('myGridsquare', 'MY_GRIDSQUARE')):
+        g = f.get(a, '')
+        if len(g) in (2, 4, 6, 8) and re.fullmatch(r'[A-Ra-r]{2}(\d\d([A-Xa-x]{2}(\d\d)?)?)?', g):
+            body[k] = g
+    if power_w:
+        body['txPwr'] = str(int(power_w))
+    if f.get('SIG', '').upper() == 'POTA' and f.get('SIG_INFO'):
+        body['theirActivities'] = [{'ref': f['SIG_INFO'], 'type': 'POTA'}]
+    if f.get('MY_SIG', '').upper() == 'POTA' and f.get('MY_SIG_INFO'):
+        body['myActivities'] = [{'ref': f['MY_SIG_INFO'], 'type': 'POTA'}]
+    if f.get('CONTEST_ID'):
+        body['notes'] = f"{f['CONTEST_ID']} sent {f.get('STX_STRING', '')} rcvd {f.get('SRX_STRING', '')}".strip()
+    return body
+
+
+def _wrl(method, path, key, body=None):
+    import json
+    data = json.dumps(body).encode() if body is not None else None
+    req = urllib.request.Request(WRL_API + path, data=data, method=method,
+                                 headers={'User-Agent': AGENT, 'Authorization': f'Bearer {key}',
+                                          'Content-Type': 'application/json', 'Accept': 'application/json'})
+    try:
+        with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
+            return r.status, json.loads(r.read().decode('utf-8', errors='replace') or '{}')
+    except urllib.error.HTTPError as e:
+        try:
+            return e.code, json.loads(e.read().decode('utf-8', errors='replace') or '{}')
+        except ValueError:
+            return e.code, {}
+
+
+def wrl_upload(key, rec, power_w=None):
+    """Log one contact in World Radio League. -> 'logged' | 'already logged'; raises on failure."""
+    code, j = _wrl('POST', '/contacts', key, wrl_contact(rec, power_w))
+    if code == 201:
+        return 'logged'
+    err = (j.get('error') or {}) if isinstance(j, dict) else {}
+    if code == 409 and err.get('code') == 'DUPLICATE_CONTACT':
+        return 'already logged'
+    msg = err.get('message') or err.get('code') or f'HTTP {code}'
+    if code in (401, 403):
+        msg = 'API key not accepted - check it in Rig Setup > Online'
+    raise RuntimeError(msg)
+
+
+def wrl_test(key):
+    """-> short description of the key's account (raises on failure)."""
+    code, j = _wrl('GET', '/me', key)
+    if code != 200:
+        err = (j.get('error') or {}) if isinstance(j, dict) else {}
+        raise RuntimeError(err.get('message') or f'HTTP {code}')
+    d = j.get('data', j) if isinstance(j, dict) else {}
+    who = d.get('callsign') or d.get('user', {}).get('callsign', '') if isinstance(d, dict) else ''
+    return f'connected{(" as " + who) if who else ""}'
 
 
 # ---------------- LoTW ----------------

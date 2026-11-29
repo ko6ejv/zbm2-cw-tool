@@ -3,7 +3,7 @@ import json
 import os
 import sys
 
-__version__ = '3.7.2'
+__version__ = '3.7.3'
 
 HERE = os.path.dirname(os.path.abspath(sys.argv[0]))
 if getattr(sys, 'frozen', False):          # installed .exe: Program Files is read-only -> per-user folder
@@ -61,6 +61,7 @@ DEFAULTS = {
     'qrz_user': '', 'qrz_pass': '', 'qrz_logbook_key': '', 'hamqth_user': '', 'hamqth_pass': '',
     'lotw_user': '', 'lotw_pass': '', 'tqsl_path': '', 'tqsl_location': '',
     'auto_lookup': True, 'auto_qrz_upload': False, 'auto_lotw_upload': False,
+    'wrl_api_key': '', 'auto_wrl_upload': False,      # World Radio League logbook
     # gridtracker / log
     'gt_enable': True, 'gt_host': '127.0.0.1', 'gt_port': 2237,
     'log_path': os.path.join(HERE, 'zbm2cw_log.adi'),
@@ -69,7 +70,7 @@ DEFAULTS = {
 
 
 
-SECRET_KEYS = ('qrz_pass', 'qrz_logbook_key', 'hamqth_pass', 'lotw_pass')
+SECRET_KEYS = ('qrz_pass', 'qrz_logbook_key', 'hamqth_pass', 'lotw_pass', 'wrl_api_key')
 KEYRING_MARK = '__keyring__'
 SERVICE = 'ZBM2 CW Tool'
 
