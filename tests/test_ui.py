@@ -401,3 +401,29 @@ def test_gridtracker_gets_every_heard_call(app):
     a.start_spot('N0XYZ', 7031000)
     assert any('N0XYZ' in m for m in sent)
     assert not a._errors, a._errors
+
+
+def test_band_and_spot_set_the_radio_mode(app):
+    import rigcontrol as RC
+    a = app
+
+    class FakeRig(RC.NoRig):
+        def __init__(self):
+            self.calls = []
+        def set_cw_mode(self):
+            self.calls.append('CW'); return True
+        def set_data_mode(self):
+            self.calls.append('PKTUSB'); return True
+        def set_freq(self, hz):
+            self.calls.append(int(hz)); return True
+    r = a.eng.rig = FakeRig()
+    a.eng.mode = 'USB'
+    hz, ok = a.eng.qsy_band('40M')
+    assert r.calls[0] == 'CW' and r.calls[1] == hz          # mode first, then frequency
+    r.calls.clear()
+    a.eng.qsy_freq(7031000)                                  # already CW now: no second mode change
+    assert r.calls == [7031000]
+    a.eng.cfg['key_method'] = 'audio'; a.eng.cfg['tone'] = 700
+    r.calls.clear()
+    assert a.eng.qsy_freq(7031000) == 7030300                # USB dial below the CW signal
+    assert r.calls == ['PKTUSB', 7030300]

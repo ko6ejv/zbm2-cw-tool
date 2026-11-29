@@ -1,3 +1,8 @@
+## ZBM2 CW Tool 3.6.4
+
+- **The radio's mode is set for you:** CW (or DATA-U if you key with an audio tone) when the app connects, when you pick a BAND, and when you tune to a SPOT. If the radio is already in the right mode it's left alone. Turn it off in Rig Setup > CW Keying & PTT.
+- SPOTS with audio-tone keying puts the dial below the station so it lands on your tone.
+
 ## ZBM2 CW Tool 3.6.3
 
 - **GridTracker sees every station we copy**, not just the one you're working: each full callsign in ON FREQ goes to GridTracker's Call Roster and map (once a minute per station). A station picked from SPOTS shows up right away.

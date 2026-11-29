@@ -477,6 +477,9 @@ class Engine:
                         m, pb = rig.get_mode()
                         self.freq, self.mode = f or 0, m or ''
                         self.rig_ok, self.rig_err = True, ''
+                        if getattr(self, '_mode_set_for', None) is not rig and self.cfg.get('auto_rig_mode', True):
+                            self._mode_set_for = rig            # once per CAT connection (start-up / new rig)
+                            self.ensure_mode()
                 else:
                     self.rig_ok, self.rig_err = False, 'no CAT'
             except Exception as e:
@@ -518,15 +521,43 @@ class Engine:
             self.rbn = RBN(call, on_update=lambda r: self.emit('rbn', r.counts())).start()
 
     def qsy_freq(self, hz):
-        """Tune the radio to a spot (CAT). -> Hz"""
+        """Tune the radio to a spot (CAT), in the right mode. -> dial Hz"""
         if self.tx.busy.is_set():
             raise RuntimeError('not while transmitting')
         if type(self.rig) is RC.NoRig:
             raise RuntimeError('no CAT connection')
-        if not self.rig.set_freq(int(hz)):
-            raise RuntimeError(f'radio refused {hz / 1e6:.4f} MHz')
-        self.freq = int(hz)
-        return int(hz)
+        self.ensure_mode()
+        dial = int(hz)
+        if self.cfg.get('key_method') == 'audio':     # USB/DATA: the CW tone sits `tone` Hz above the dial
+            dial -= int(self.cfg.get('tone', 700))
+        if not self.rig.set_freq(dial):
+            raise RuntimeError(f'radio refused {dial / 1e6:.4f} MHz')
+        self.freq = dial
+        return dial
+
+    def wanted_mode(self):
+        return 'DATA' if self.cfg.get('key_method') == 'audio' else 'CW'
+
+    def mode_ok(self, mode=None):
+        m = str(self.mode if mode is None else mode).upper()
+        if self.wanted_mode() == 'CW':
+            return m.startswith('CW')
+        return m.startswith('PKT') or 'DATA' in m or m.endswith('-D') or m in ('DIG', 'DIGU', 'USB-D')
+
+    def ensure_mode(self, force=False):
+        """Put the radio in CW (or DATA-U for audio keying) unless it already is. -> mode set or None"""
+        if type(self.rig) is RC.NoRig or self.tx.busy.is_set():
+            return None
+        if not force and self.mode and self.mode_ok():
+            return None
+        try:
+            m = self.set_rig_mode()
+        except Exception:
+            m = None
+        if m:
+            self.mode = 'CW' if self.wanted_mode() == 'CW' else 'PKTUSB'
+            self.status(f'Radio set to {m}')
+        return m
 
     # ---- quick band change + antenna tuner (CAT) ----
     def qsy_band(self, band):
@@ -536,6 +567,7 @@ class Engine:
         hz, ok = Q.band_start(band, self.cfg.get('license_class', 'Technician'))
         if type(self.rig) is RC.NoRig:
             raise RuntimeError('no CAT connection')
+        self.ensure_mode()
         if not self.rig.set_freq(hz):
             raise RuntimeError(f'radio refused {hz / 1e6:.3f} MHz')
         self.freq = hz

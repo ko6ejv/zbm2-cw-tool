@@ -1962,6 +1962,7 @@ class SettingsDialog:
         # ---- keying / PTT ----
         t = self.t_key
         self._check(t, 'expert_mode', 'EXPERT: I send with my own paddle/keyer (app decodes + logs, never transmits)')
+        self._check(t, 'auto_rig_mode', 'Put the radio in CW mode for me (on start, BAND and SPOTS; DATA-U for tone keying)')
         self._combo(t, 'key_method', 'CW keying', [x[1] for x in KEY_CHOICES],
                     _lbl(KEY_CHOICES, self.c['key_method']), width=44, cb=self._warn)
         r = self._row(t, 'Keying COM port')
@@ -2273,7 +2274,7 @@ class SettingsDialog:
         c['min_wpm'], c['max_wpm'] = int(g('min_wpm')), int(g('max_wpm'))
         c['gt_enable'] = bool(g('gt_enable'))
         c['gt_port'] = int(g('gt_port'))
-        for k in ('expert_mode', 'bandcond_enable', 'rbn_enable', 'update_check', 'earcons_on', 'earcons_startup_only', 'earcon_speak', 'rec_autosave', 'auto_lookup', 'auto_qrz_upload',
+        for k in ('expert_mode', 'auto_rig_mode', 'bandcond_enable', 'rbn_enable', 'update_check', 'earcons_on', 'earcons_startup_only', 'earcon_speak', 'rec_autosave', 'auto_lookup', 'auto_qrz_upload',
                   'auto_lotw_upload'):
             c[k] = bool(g(k))
         c['earcon_pitch'], c['earcon_wpm'] = int(g('earcon_pitch')), int(g('earcon_wpm'))
