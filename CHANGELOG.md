@@ -1,3 +1,8 @@
+## ZBM2 CW Tool 3.7.4
+
+- **CHAT room shows the other station.** Their overs used to vanish when static followed their K. Now each over shows as soon as they send K / KN / BK / SK, when you start sending, or after they pause 3 seconds. Pure static is left out.
+- **Picking a speed sticks.** Setting the fixed WPM box (arrows or typing) now sends at that speed and turns "Match their speed" off; tick it again to follow the other station.
+
 ## ZBM2 CW Tool 3.7.3
 
 - **World Radio League logbook:** paste your WRL API key in Rig Setup > Online (WRL: Integrations > Developer API > Generate API key), press **Test WRL key**, and tick **Auto-upload to World Radio League**. Every contact you LOG goes straight into your WRL logbook (call, time, frequency, band, CW, both reports, name, QTH, grids, power, POTA parks). Contacts already there are recognised, not doubled.

@@ -6,7 +6,7 @@ import re
 import time
 from dataclasses import dataclass, field
 
-from plain import is_call, SEGMENT_END
+from plain import is_call
 
 FACTS = [  # (field, regex) - value is group 1
     ('name', r'\b(?:NAME|OP)\s+(?:HR\s+|IS\s+)*([A-Z]{2,12})\b'),
@@ -57,24 +57,56 @@ class ChatRoom:
         b.last, b.snr = time.time(), snr or b.snr
         return new
 
+    END_ANY = re.compile(r'(?:^|\s)(?:K|KN|<KN>|BK|<BK>|SK|<SK>|AR|<AR>|\+)\s')   # end-of-over word, anywhere
+    IDLE_S = 3.0                       # a pause this long also ends their over
+
+    @staticmethod
+    def worth_showing(seg):
+        """Drop pure static (runs of E / T / I / single letters)."""
+        words = [w for w in seg.split() if w not in ('K', 'KN', '<KN>', 'BK', '<BK>', 'SK', '<SK>', 'AR', '<AR>')]
+        real = [w for w in words if len(w) >= 2 and not re.fullmatch(r'[ETIS*]+', w)]
+        return len(real) >= 1
+
+    def _finish(self, seg):
+        seg = ' '.join(seg.split())
+        if not seg or not self.worth_showing(seg):
+            return None, ''
+        sender = self.sender_of(seg)
+        if sender:
+            self.learn(sender, seg)
+            if not self.partner and self.my in seg.split():
+                self.partner = sender
+        return seg, sender
+
     def feed(self, chunk, snr=0.0):
         """Decoded text in. -> (finished_segment or None, sender, new_buddies)"""
         self.seg += chunk
+        if chunk.strip():
+            self.last_rx = time.time()
         new = []
         done = self.seg[:self.seg.rfind(' ') + 1]
         for w in done.split():
             if is_call(w) and w != self.my:
                 if self.heard(w, snr):
                     new.append(w)
-        if SEGMENT_END.search(self.seg):
-            seg, self.seg = ' '.join(self.seg.split()), ''
-            sender = self.sender_of(seg)
-            if sender:
-                self.learn(sender, seg)
-                if not self.partner and self.my in seg.split():
-                    self.partner = sender
-            return seg, sender, new
+        m = None
+        for m in self.END_ANY.finditer(self.seg):
+            pass
+        if m is not None:                  # their over ended (static after the K stays for the next one)
+            head, self.seg = self.seg[:m.end()], self.seg[m.end():]
+            seg, sender = self._finish(head)
+            if seg:
+                return seg, sender, new
         return None, '', new
+
+    def flush(self, idle_only=False):
+        """End the pending over now (we started sending, or they paused). -> (seg or None, sender)"""
+        if not self.seg.strip():
+            return None, ''
+        if idle_only and time.time() - getattr(self, 'last_rx', 0) < self.IDLE_S:
+            return None, ''
+        head, self.seg = self.seg, ''
+        return self._finish(head)
 
     def sender_of(self, seg):
         m = re.findall(r'\bDE\s+((?:[A-Z0-9]{1,4}/)?[A-Z0-9]{1,3}\d{1,2}[A-Z]{1,4}(?:/[A-Z0-9]{1,4})?)', seg)

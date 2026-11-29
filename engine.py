@@ -447,14 +447,12 @@ class Engine:
         except Exception:
             pass
         # chat room model (works even before the CHAT tab is opened)
-        seg, sender, new = self.room.feed(text, self.decoder.snr if self.decoder else 0)
+        with self.__dict__.setdefault('_room_lock', threading.Lock()):
+            seg, sender, new = self.room.feed(text, self.decoder.snr if self.decoder else 0)
         for c in new:
             self._buddy(c, self.decoder.snr if self.decoder else 0, fresh=True)
         if seg:
-            self.room.log_line(sender, sender or '???', seg)
-            self.room_log.append((time.time(), sender or '???', seg))
-            self.room_log = self.room_log[-200:]
-            self.emit('chat_seg', (seg, sender))
+            self._room_seg(seg, sender)
         # end of their over -> earcons
         self.seg += text
         if PL.SEGMENT_END.search(self.seg):
@@ -533,6 +531,8 @@ class Engine:
                 self.gt.heartbeat()
                 last_hb = now
             busy = self.tx.busy.is_set()
+            if not busy:
+                self.room_flush(idle_only=True)          # they paused 3 s: their over is over
             self.gt.status(self.freq, self.cfg['call'], self.cfg['grid'][:4] if self.cfg['grid'] else '',
                            self.qso.call, self.qso.grid, busy, self.cfg['tone'],
                            tx_msg=getattr(self, 'gt_tx_text', '') if busy else '')
@@ -763,6 +763,23 @@ class Engine:
         self._wpm_jump_t = None
         self._their_wpm += 0.02 * (w - self._their_wpm)
 
+    def _room_seg(self, seg, sender):
+        self.room.log_line(sender, sender or '???', seg)
+        self.room_log.append((time.time(), sender or '???', seg))
+        self.room_log = self.room_log[-200:]
+        self.emit('chat_seg', (seg, sender))
+
+    def room_flush(self, idle_only=False):
+        """Their over is done (we're sending now, or they went quiet): show it in the chat room."""
+        lk = self.__dict__.setdefault('_room_lock', threading.Lock())
+        try:
+            with lk:
+                seg, sender = self.room.flush(idle_only)
+        except Exception:
+            return
+        if seg:
+            self._room_seg(seg, sender)
+
     def tx_wpm(self):
         c = self.cfg
         if c.get('turbo'):
@@ -815,12 +832,14 @@ class Engine:
                 play_sidetone(text, self.tx.wpm, find_dev(self.cfg['sidetone_out'], 'output'))
             except Exception:
                 pass
+        self.room_flush()                        # whatever they sent before we key up is one over
         self.qso.note_sent(text)
         self.gt_tx_text = text                   # GridTracker shows what you're sending
         self.tx.send(text)
         return True
 
     def stream_word(self, w, owner='chat'):
+        self.room_flush()
         self.tx_owner = owner
         self.tx.wpm = self.tx_wpm()
         self.tx.stream_word(w)

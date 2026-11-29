@@ -479,3 +479,24 @@ def test_world_radio_league_upload():
         assert 'API key' in str(e)
     finally:
         ON._wrl = orig
+
+
+def test_chat_room_shows_their_overs():
+    import tempfile
+    import time
+    from chat import ChatRoom
+    r = ChatRoom('KO6EJV', tempfile.mkdtemp())
+    out = []
+    for chunk in ['KO6EJV DE KJ6BXN ', 'HW CPY? ', 'K ', 'E E T ']:           # static after the K
+        seg, who, _ = r.feed(chunk)
+        if seg:
+            out.append((seg, who))
+    assert out == [('KO6EJV DE KJ6BXN HW CPY? K', 'KJ6BXN')] and r.partner == 'KJ6BXN'
+    assert r.flush() == (None, '')                                           # leftover static isn't a line
+    r.feed('NAME HR BOB QTH LA MESA ')                                       # no K: we key up -> flush
+    assert r.flush()[0] == 'NAME HR BOB QTH LA MESA'
+    r.feed('FB OM ')
+    r.last_rx = time.time() - 5
+    assert r.flush(idle_only=True)[0] == 'FB OM'                             # they paused 3 s
+    r.feed('TNX ')
+    assert r.flush(idle_only=True) == (None, '')                             # still sending

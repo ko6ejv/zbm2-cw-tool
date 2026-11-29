@@ -524,3 +524,17 @@ def test_chat_waits_for_enter_by_default(app):
     t._typed(user=True)
     assert sent == [] and not t.v_live.get()
     assert not a._errors, a._errors
+
+
+def test_fixed_speed_wins_when_you_pick_it(app):
+    a = app
+    a.v_match.set(True); a._save_quick()
+    a.eng._their_wpm = 30
+    assert a.eng.tx_wpm() == 30
+    a.v_manual.set(18); a._manual_wpm_set()                  # arrow click on the fixed box
+    assert not a.v_match.get() and a.eng.tx_wpm() == 18
+    a.v_match.set(True); a._match_toggled()
+    assert a.eng.tx_wpm() == 30
+    a._manual_wpm_set(typed=True)                            # focus/typing with no change keeps matching
+    assert a.v_match.get()
+    assert not a._errors, a._errors

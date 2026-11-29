@@ -286,7 +286,7 @@ class App:
         self.lbl_txwpm.pack(side='left')
         self.v_match = tk.BooleanVar(value=self.cfg['match_wpm'])
         ttk.Checkbutton(meter, text='Match their speed', variable=self.v_match,
-                        command=self._save_quick).pack(side='left', padx=8)
+                        command=self._match_toggled).pack(side='left', padx=8)
         l_off = tk.Label(meter, text='+/-', bg=PANEL, fg=DIM, font=F(-16))
         l_off.pack(side='left')
         Tip(l_off, HELP['offset'])
@@ -297,8 +297,12 @@ class App:
         l_man.pack(side='left')
         Tip(l_man, HELP['manual'])
         self.v_manual = tk.IntVar(value=self.cfg['manual_wpm'])
-        tk.Spinbox(meter, from_=5, to=50, width=4, textvariable=self.v_manual, command=self._save_quick,
-                   bg=PANEL, fg=FG, buttonbackground=BG, relief='flat').pack(side='left', padx=(2, 12))
+        self.sp_manual = tk.Spinbox(meter, from_=5, to=50, width=4, textvariable=self.v_manual,
+                                    command=self._manual_wpm_set, bg=PANEL, fg=FG, buttonbackground=BG,
+                                    relief='flat', disabledbackground=BG, disabledforeground=DIM)
+        self.sp_manual.pack(side='left', padx=(2, 12))
+        for ev in ('<Return>', '<FocusOut>', '<KeyRelease>'):
+            self.sp_manual.bind(ev, lambda e: self._manual_wpm_set(typed=True))
 
         # TURBO: computer-to-computer contacts can go faster than "match their speed"
         self.v_turbo = tk.BooleanVar(value=self.cfg.get('turbo', False))
@@ -1880,6 +1884,27 @@ class App:
                 setattr(self.qso, k, v)
 
     # ================= settings =================
+    def _match_toggled(self):
+        self._save_quick()
+        on = self.v_match.get()
+        self.set_status('Sending at THEIR speed' + (f' {self.v_off.get():+d}' if self.v_off.get() else '') if on
+                        else f'Sending at your fixed speed: {self.v_manual.get()} WPM')
+
+    def _manual_wpm_set(self, typed=False):
+        """You picked a speed: send at it (turns Match their speed off)."""
+        try:
+            w = int(self.v_manual.get())
+        except (tk.TclError, ValueError):
+            return
+        if not 5 <= w <= 50:
+            return
+        changed = w != self.cfg.get('manual_wpm') or self.v_match.get()
+        if self.v_match.get() and (not typed or w != self.cfg.get('manual_wpm')):
+            self.v_match.set(False)
+        self._save_quick()
+        if changed:
+            self.set_status(f'Sending at {w} WPM (Match their speed is off - tick it to follow them again)')
+
     def _save_quick(self):
         try:
             self.cfg.update(turbo=self.v_turbo.get(), turbo_wpm=int(self.v_turbo_wpm.get()))
