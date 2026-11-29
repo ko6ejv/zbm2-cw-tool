@@ -1,3 +1,7 @@
+## ZBM2 CW Tool 3.7.2
+
+- **2 m in the BAND list.** It lands on 144.050 MHz (the CW calling frequency, above the EME/weak-signal stretch); CLEAR FREQ looks for an open spot between 144.020 and 144.100. All license classes can use it.
+
 ## ZBM2 CW Tool 3.7.1
 
 - **HEAR RADIO fixed:** if the speakers you picked are busy or locked (for example Voicemeeter holding your monitor's audio), it now falls back to the Windows default and then other PC speakers (Voicemeeter Input etc.) and tells you which one it used. The MUTED/ON button always shows the real state, and a pop-up explains if no speakers would open.

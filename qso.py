@@ -62,16 +62,18 @@ CH60_CW = (5332000, 5348000, 5358500, 5373000, 5405000)   # 97.303(h): CW on the
 
 BAND_EDGES = {'160M': (1.8, 2.0), '80M': (3.5, 4.0), '60M': (5.3305, 5.4065), '40M': (7.0, 7.3),
               '30M': (10.1, 10.15), '20M': (14.0, 14.35), '17M': (18.068, 18.168), '15M': (21.0, 21.45),
-              '12M': (24.89, 24.99), '10M': (28.0, 29.7), '6M': (50.0, 54.0)}
+              '12M': (24.89, 24.99), '10M': (28.0, 29.7), '6M': (50.0, 54.0),
+              '2M': (144.0, 148.0)}
 
 
 # where CW activity normally lives on each band (MHz) - we look for a clear spot inside this
 CW_AREA = {'160M': (1.800, 1.840), '80M': (3.500, 3.600), '40M': (7.000, 7.060), '30M': (10.100, 10.130),
            '20M': (14.000, 14.070), '17M': (18.068, 18.095), '15M': (21.000, 21.070), '12M': (24.890, 24.915),
-           '10M': (28.000, 28.070), '6M': (50.080, 50.100)}
+           '10M': (28.000, 28.070), '6M': (50.080, 50.100),
+           '2M': (144.020, 144.100)}
 # kept free by convention: QRP calling frequencies, FISTS/SKCC/CWops-style gathering spots (+/- 1 kHz)
 AVOID_KHZ = (1810, 1836, 3560, 3530, 7030, 7055, 10106, 10116, 14060, 14055, 18086, 18096, 21060, 21055,
-             24906, 28060, 28055, 50096)
+             24906, 28060, 28055, 50096, 144050)
 
 
 def open_freqs(band, lic, busy_hz, n=3, clear_hz=1500, step=500):
@@ -104,6 +106,8 @@ def band_start(band, lic):
     if band == '60M':
         ok = lic in ('General', 'Amateur Extra')
         return CH60_CW[0], ok
+    if band == '2M':                                 # 144.000-144.050 is EME/weak-signal: land on the CW calling freq
+        return 144050000, True
     lo_b, hi_b = BAND_EDGES[band]
     segs = {'Technician': _TECH, 'General': _GENERAL}.get(lic, _EXTRA) + _VHF_UP
     inside = sorted(lo for lo, hi in segs if lo_b <= lo < hi_b)

@@ -439,3 +439,13 @@ def test_listen_monitor_plays_pushed_audio_and_refuses_the_radio():
         assert not ok and 'LG' in msg                                        # nothing else opens: says so
     finally:
         del sys.modules['sounddevice']
+
+
+def test_two_meters_band():
+    import qso as Q
+    from engine import BAND_CW
+    assert '2M' in BAND_CW and Q.band_for(144050000) == '2M'
+    for lic in Q.LICENSE_CLASSES:
+        assert Q.band_start('2M', lic) == (144050000, True)
+        assert Q.cw_allowed(144060000, lic)[0]
+    assert all(144020000 <= f <= 144100000 for f, _ in Q.open_freqs('2M', 'Technician', []))

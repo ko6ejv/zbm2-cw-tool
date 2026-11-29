@@ -21,7 +21,8 @@ import rigcontrol as RC
 
 # common CW spots per band (most are inside the Technician/General CW segments where they exist)
 BAND_CW = {'160M': 1820000, '80M': 3550000, '40M': 7040000, '30M': 10115000, '20M': 14040000,
-           '17M': 18080000, '15M': 21060000, '12M': 24900000, '10M': 28060000, '6M': 50090000}
+           '17M': 18080000, '15M': 21060000, '12M': 24900000, '10M': 28060000, '6M': 50090000,
+           '2M': 144050000}
 from alerts import CopyMonitor
 from chat import ChatRoom
 from decoder import CWDecoder
