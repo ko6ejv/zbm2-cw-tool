@@ -385,3 +385,39 @@ def test_gridtracker_packets_use_roster_mode():
     now = dt.datetime.now(dt.timezone.utc)
     g.qso_logged(dict(call='W1AW', time_on=now, time_off=now))
     assert b'\x00\x00\x00\x02CW' in rx.recv(4096)            # the log still says CW
+
+
+def test_listen_monitor_plays_pushed_audio_and_refuses_the_radio():
+    import numpy as np
+    import monitor as M
+    m = M.Monitor()
+    m.stream, m.on, m.volume, m.fs = object(), True, 0.5, 48000
+    m.push(np.ones(600, np.float32)); m.push(np.ones(600, np.float32))
+    out = np.zeros((1024, 1), np.float32)
+    m._cb(out, 1024, None, None)
+    assert np.allclose(out[:1024, 0], 0.5) and m.n == 176
+    out[:] = 9
+    m._cb(out, 1024, None, None)
+    assert np.allclose(out[:176, 0], 0.5) and np.allclose(out[176:, 0], 0)   # underrun -> silence
+    for _ in range(40):
+        m.push(np.ones(1024, np.float32))                                    # stale audio is dropped
+    assert 0 < m.n <= int(m.MAX_S * 48000)
+    k = len(m.buf)
+    m.on = False
+    m.push(np.ones(10, np.float32))
+    assert len(m.buf) == k                                                   # muted: nothing queued
+
+    class FakeSD:
+        default = type('D', (), {'device': (0, 3)})
+        @staticmethod
+        def query_devices(i):
+            return {'index': i, 'name': 'USB Audio CODEC' if i == 3 else 'Speakers'}
+    import sys
+    sys.modules['sounddevice'] = FakeSD
+    try:
+        ok, msg = M.Monitor().start(None, 48000)
+        assert not ok and 'transmit' in msg                                  # default output = radio codec
+        ok, msg = M.Monitor().start(5, 48000, forbid=5)
+        assert not ok                                                        # same device as TX audio
+    finally:
+        del sys.modules['sounddevice']

@@ -65,6 +65,40 @@ BAND_EDGES = {'160M': (1.8, 2.0), '80M': (3.5, 4.0), '60M': (5.3305, 5.4065), '4
               '12M': (24.89, 24.99), '10M': (28.0, 29.7), '6M': (50.0, 54.0)}
 
 
+# where CW activity normally lives on each band (MHz) - we look for a clear spot inside this
+CW_AREA = {'160M': (1.800, 1.840), '80M': (3.500, 3.600), '40M': (7.000, 7.060), '30M': (10.100, 10.130),
+           '20M': (14.000, 14.070), '17M': (18.068, 18.095), '15M': (21.000, 21.070), '12M': (24.890, 24.915),
+           '10M': (28.000, 28.070), '6M': (50.080, 50.100)}
+# kept free by convention: QRP calling frequencies, FISTS/SKCC/CWops-style gathering spots (+/- 1 kHz)
+AVOID_KHZ = (1810, 1836, 3560, 3530, 7030, 7055, 10106, 10116, 14060, 14055, 18086, 18096, 21060, 21055,
+             24906, 28060, 28055, 50096)
+
+
+def open_freqs(band, lic, busy_hz, n=3, clear_hz=1500, step=500):
+    """Clear spots to call CQ: inside your CW privileges, at least `clear_hz` from every station heard
+    (RBN spots) and from the conventional QRP/club frequencies. -> [(Hz, nearest_busy_Hz_away)] best first"""
+    if band not in CW_AREA:
+        return []
+    lo = max(int(CW_AREA[band][0] * 1e6), band_start(band, lic)[0])
+    hi = int(CW_AREA[band][1] * 1e6)
+    busy = [int(b) for b in busy_hz] + [k * 1000 for k in AVOID_KHZ]
+    out = []
+    for f in range(lo + 1000, hi - 500, step):
+        if not cw_allowed(f, lic)[0]:
+            continue
+        gap = min((abs(f - b) for b in busy), default=10 ** 9)
+        if gap >= clear_hz:
+            out.append((f, gap))
+    out.sort(key=lambda x: (-min(x[1], 5000), x[0]))         # most room first, then lowest frequency
+    picks = []
+    for f, g in out:                                          # spread the suggestions out
+        if all(abs(f - p) >= 3000 for p, _ in picks):
+            picks.append((f, g))
+        if len(picks) >= n:
+            break
+    return picks
+
+
 def band_start(band, lic):
     """Bottom of your CW privileges on a band (1 kHz inside the edge). -> (Hz, can_transmit)"""
     if band == '60M':

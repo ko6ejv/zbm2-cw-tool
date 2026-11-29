@@ -92,6 +92,8 @@ class NoRig:
     def set_data_mode(self): return False
     def set_freq(self, hz): return False
     def set_wpm(self, wpm): return False
+    def get_af(self): return None
+    def set_af(self, v): return False
     def send_text(self, text): return False
     def stop_morse(self): return False
     def ptt(self, on): return False
@@ -252,6 +254,21 @@ class HamlibRig(NoRig):
 
     def set_wpm(self, wpm):
         return self.cmd(f'L KEYSPD {int(round(wpm))}')[1] == 0
+
+    def get_af(self):
+        """Radio's AF (speaker volume) 0..1, or None if the rig can't report it."""
+        f, r = self.cmd('l AF')
+        if r != 0:
+            return None
+        for v in list(f.get('_', [])) + [x for k, x in f.items() if k != '_']:
+            try:
+                return max(0.0, min(1.0, float(v)))
+            except (TypeError, ValueError):
+                continue
+        return None
+
+    def set_af(self, v):
+        return self.cmd(f'L AF {max(0.0, min(1.0, float(v))):.2f}')[1] == 0
 
     def send_text(self, text):
         return self.cmd('b ' + text.upper())[1] == 0

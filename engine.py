@@ -93,6 +93,7 @@ class Engine:
         self.fs = 48000
         self.in_ch = 0
         self.freq, self.mode = 0, ''
+        self.af = None
         self.rig = RC.NoRig()
         self.rig_ok, self.rig_err = False, ''
         self.gt = GridTrackerLink(cfg['gt_host'], cfg['gt_port'], cfg['gt_enable'], cfg.get('gt_mode', 'FT8'))
@@ -106,6 +107,8 @@ class Engine:
         os.makedirs(self.data_dir, exist_ok=True)
         self.ender = Ender(cfg['call'])
         self.monitor = CopyMonitor()
+        from monitor import Monitor
+        self.listen = Monitor()                  # radio audio -> PC speakers (remote operators)
         self.rec = Recorder(cfg['rec_seconds'])
         self.earcons = Earcons(on_flash=lambda t: emit('flash', t))
         self.lookup = None
@@ -202,6 +205,8 @@ class Engine:
                 self._new_decoder(fs)
                 name = sd.query_devices(self.stream.device)['name']
                 self.status(f'RX audio: {name} ({self.cfg["audio_in_ch"]}) @ {fs} Hz')
+                if self.cfg.get('listen_on'):
+                    self.set_listen(True)
                 return
             except Exception as e:
                 err = e
@@ -245,7 +250,30 @@ class Engine:
         self.skimmer = Skimmer(fs_in=fs)
         self.rec.set_rate(fs, self.cfg.get('rec_seconds', 120))
 
+    def set_listen(self, on, volume=None):
+        """Hear the radio through this PC (or the remote PC you're connected from). -> (ok, message)"""
+        L = self.listen
+        if volume is not None:
+            L.volume = max(0.0, min(1.0, float(volume)))
+            self.cfg['listen_vol'] = round(L.volume * 100)
+        self.cfg['listen_on'] = bool(on)
+        if not on:
+            L.on = False
+            return True, 'PC audio muted'
+        if self.sim:
+            return False, 'Simulator audio already plays through your speakers'
+        if L.stream is None or L.fs != self.fs:
+            dev = find_dev(self.cfg.get('listen_out') or self.cfg.get('sidetone_out', ''), 'output')
+            ok, msg = L.start(dev, self.fs, forbid=find_dev(self.cfg.get('audio_out', ''), 'output'))
+            if not ok:
+                self.cfg['listen_on'] = False
+                return False, msg
+        L.volume = self.cfg.get('listen_vol', 70) / 100 if volume is None else L.volume
+        L.on = True
+        return True, f'Hearing the radio on {L.device_name}'
+
     def stop_audio(self):
+        self.listen.stop()
         if self.sim:
             self.sim.stop()
         if self.stream:
@@ -263,6 +291,7 @@ class Engine:
             x *= 10 ** (g / 20)
             np.clip(x, -1.0, 1.0, out=x)
         self._feed_block(x)
+        self.listen.push(x)
 
     def _feed_block(self, x):
         try:
@@ -477,6 +506,13 @@ class Engine:
                         m, pb = rig.get_mode()
                         self.freq, self.mode = f or 0, m or ''
                         self.rig_ok, self.rig_err = True, ''
+                        if getattr(self, '_af_for', None) is not rig:
+                            self._af_for = rig
+                            try:
+                                self.af = rig.get_af()
+                            except Exception:
+                                self.af = None
+                            self.emit('af', self.af)
                         if getattr(self, '_mode_set_for', None) is not rig and self.cfg.get('auto_rig_mode', True):
                             self._mode_set_for = rig            # once per CAT connection (start-up / new rig)
                             self.ensure_mode()
@@ -534,6 +570,26 @@ class Engine:
             raise RuntimeError(f'radio refused {dial / 1e6:.4f} MHz')
         self.freq = dial
         return dial
+
+    def set_af(self, v):
+        if type(self.rig) is RC.NoRig:
+            raise RuntimeError('no CAT connection')
+        if not self.rig.set_af(v):
+            raise RuntimeError('radio did not accept the volume change')
+        self.af = v
+        return v
+
+    def tune_dial(self, hz):
+        """Manual tuning: set the dial exactly (no tone offset). Listening is allowed anywhere; the license
+        guard still checks before every transmission."""
+        if self.tx.busy.is_set():
+            raise RuntimeError('not while transmitting')
+        if type(self.rig) is RC.NoRig:
+            raise RuntimeError('no CAT connection')
+        if not self.rig.set_freq(int(hz)):
+            raise RuntimeError(f'radio refused {hz / 1e6:.4f} MHz')
+        self.freq = int(hz)
+        return int(hz)
 
     def wanted_mode(self):
         return 'DATA' if self.cfg.get('key_method') == 'audio' else 'CW'
