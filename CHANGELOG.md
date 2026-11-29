@@ -1,3 +1,9 @@
+## ZBM2 CW Tool 3.7.1
+
+- **HEAR RADIO fixed:** if the speakers you picked are busy or locked (for example Voicemeeter holding your monitor's audio), it now falls back to the Windows default and then other PC speakers (Voicemeeter Input etc.) and tells you which one it used. The MUTED/ON button always shows the real state, and a pop-up explains if no speakers would open.
+- **POWER box** (speed bar): set your transmit power in watts by CAT - works from a remote PC. Each radio preset knows its maximum (FTX-1 100 W, IC-705 10 W, (tr)uSDX 5 W...); change it in Rig Setup > Radio / CAT.
+- **CHAT no longer sends while you type.** Nothing goes out until you press Enter. Tick "Send as I type" if you want the old live mode.
+
 ## ZBM2 CW Tool 3.7.0
 
 - **Tune the radio from the app** (for remote operators): roll the mouse wheel on the frequency (Shift = 1 kHz steps), use the -1k / -100 / -10 / +10 / +100 / +1k buttons under it, or click the frequency and type one (7030 or 7.030). Ctrl+arrows work too. Double-click a signal on the spectrum to move the radio so that station lands right on your tone.

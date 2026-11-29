@@ -487,3 +487,40 @@ def test_clear_spot_to_call_cq(app):
     hz = a.find_open_freq()
     assert hz and a.v_sug.get() == 'QRL?'
     assert not a._errors, a._errors
+
+
+def test_power_box_sets_radio_watts(app):
+    import rigcontrol as RC
+    a, root = app, app.root
+
+    class FakeRig(RC.NoRig):
+        def __init__(self):
+            self.p = []
+        def get_freq(self):
+            return 7030000
+        def get_power(self):
+            return 0.5
+        def set_power(self, frac):
+            self.p.append(round(frac, 3)); return True
+    a.cfg['max_power_w'] = 100
+    r = a.eng.rig = FakeRig()
+    pump(root, 2.5)                                    # rig loop reads the power once
+    assert a.v_pwr.get() == 50 and str(a.sp_pwr.cget('state')) == 'normal'
+    a.v_pwr.set(25); a._power_changed(); pump(root, 0.8)
+    assert r.p[-1] == 0.25 and a.eng.power_w == 25
+    a.v_pwr.set(500); a._power_changed(); pump(root, 0.8)
+    assert r.p[-1] == 1.0 and a.v_pwr.get() == 100     # capped at the radio's maximum
+    assert not a._errors, a._errors
+
+
+def test_chat_waits_for_enter_by_default(app):
+    a = app
+    t = a.tabs.get('chat')
+    if t is None:
+        return
+    sent = []
+    a.eng.stream_word = lambda w: sent.append(w)
+    t.v_in.set('CQ CQ ')
+    t._typed(user=True)
+    assert sent == [] and not t.v_live.get()
+    assert not a._errors, a._errors

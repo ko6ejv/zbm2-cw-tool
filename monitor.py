@@ -27,37 +27,93 @@ class Monitor:
         self.n = 0
         self.lock = threading.Lock()
         self.device_name = ''
+        self.device_index = None
+        self.ch = 1
 
     # ---- control ----
+    PREFER = ('primary sound driver', 'voicemeeter input', 'voicemeeter vaio', 'speakers', 'headphones',
+              'headset', 'realtek', 'lg ', 'monitor', 'hdmi', 'nvidia')
+
+    def _is_radio(self, name):
+        return any(h in name.lower() for h in RADIO_CODEC_HINTS)
+
+    def candidates(self, sd, device, forbid):
+        """The chosen device first, then the Windows default, then likely PC speakers. Never the radio."""
+        out, seen = [], set()
+
+        def add(i):
+            if i is None or i in seen or (forbid is not None and i == forbid):
+                return
+            try:
+                d = sd.query_devices(i)
+                if d['max_output_channels'] <= 0 or self._is_radio(d['name']):
+                    return
+            except Exception:
+                return
+            seen.add(i)
+            out.append((i, d['name']))
+        add(device)
+        try:
+            for a in sd.query_hostapis():
+                if a.get('default_output_device', -1) >= 0:
+                    add(a['default_output_device'])
+        except Exception:
+            pass
+        try:
+            devs = list(enumerate(sd.query_devices()))
+        except Exception:
+            devs = []
+        for pref in self.PREFER:
+            for i, d in devs:
+                if pref in d['name'].lower():
+                    add(i)
+        return out
+
     def start(self, device, fs, forbid=None):
         """device: sounddevice index or None (Windows default). forbid: the TX audio device index.
-        -> (ok, message)"""
+        Tries the chosen speakers, then the Windows default, then other PC speakers (Voicemeeter etc.)
+        until one opens. -> (ok, message)"""
         self.stop()
         import sounddevice as sd
-        try:
-            info = sd.query_devices(device if device is not None else sd.default.device[1])
-        except Exception as e:
-            return False, f'no speakers found ({e})'
-        try:
-            idx, name = info.get('index', device), info['name']
-        except (AttributeError, KeyError, TypeError):
-            return False, 'no speakers found'
-        if (forbid is not None and idx == forbid) or any(h in name.lower() for h in RADIO_CODEC_HINTS):
-            return False, (f'"{name}" looks like the radio\'s sound card - playing there would transmit it. '
-                           'Pick your PC speakers in Rig Setup > Audio > "Listen on this PC through".')
-        self.fs = fs
-        with self.lock:
-            self.buf.clear()
-            self.n = 0
-        try:
-            self.stream = sd.OutputStream(device=device, channels=1, samplerate=fs, blocksize=1024,
-                                          dtype='float32', callback=self._cb)
-            self.stream.start()
-        except Exception as e:
-            self.stream = None
-            return False, f'speakers would not open: {e}'
-        self.device_name = name
-        return True, f'Listening on {name}'
+        if device is not None:
+            try:
+                nm = sd.query_devices(device)['name']
+            except Exception:
+                nm = ''
+            if (forbid is not None and device == forbid) or self._is_radio(nm):
+                return False, (f'"{nm}" looks like the radio\'s sound card - playing there would transmit it. '
+                               'Pick your PC speakers in Rig Setup > Audio > "Hear the radio on this PC through".')
+        tried = []
+        chosen = None
+        if device is not None:
+            try:
+                chosen = sd.query_devices(device)['name']
+            except Exception:
+                chosen = None
+        for idx, name in self.candidates(sd, device, forbid):
+            for ch in (1, 2):
+                try:
+                    st = sd.OutputStream(device=idx, channels=ch, samplerate=fs, blocksize=1024,
+                                         dtype='float32', callback=self._cb)
+                    st.start()
+                except Exception:
+                    continue
+                self.fs, self.ch, self.stream = fs, ch, st
+                with self.lock:
+                    self.buf.clear()
+                    self.n = 0
+                self.device_name, self.device_index = name, idx
+                if chosen and idx != device:
+                    return True, (f'"{chosen}" is busy or unavailable (another program such as Voicemeeter may '
+                                  f'have it) - hearing the radio on {name} instead')
+                return True, f'Hearing the radio on {name}'
+            tried.append(name)
+        if not tried:
+            return False, ('No PC speakers found (only the radio\'s sound card). Plug in speakers or headphones, '
+                           'then pick them in Rig Setup > Audio.')
+        return False, ('Could not open any PC speakers (tried ' + ', '.join(tried[:4]) +
+                       '). Close any program that has the sound device locked, or pick speakers in '
+                       'Rig Setup > Audio.')
 
     def stop(self):
         s, self.stream = self.stream, None
@@ -82,8 +138,8 @@ class Monitor:
 
     def _cb(self, out, frames, t, status):
         g = self.volume if self.on else 0.0
+        out[:] = 0
         o = out[:, 0]
-        o[:] = 0
         i = 0
         with self.lock:
             while i < frames and self.buf:
@@ -96,3 +152,5 @@ class Monitor:
                     self.buf[0] = b[k:]
                 self.n -= k
                 i += k
+        if out.shape[1] > 1:
+            out[:, 1] = o

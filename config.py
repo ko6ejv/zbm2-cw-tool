@@ -3,7 +3,7 @@ import json
 import os
 import sys
 
-__version__ = '3.7.0'
+__version__ = '3.7.1'
 
 HERE = os.path.dirname(os.path.abspath(sys.argv[0]))
 if getattr(sys, 'frozen', False):          # installed .exe: Program Files is read-only -> per-user folder
@@ -34,7 +34,8 @@ DEFAULTS = {
     'setup_done': False, 'profile': '', 'seen_version': '',
     'expert_mode': False, 'tour_done': False,
     'auto_rig_mode': True,
-    'listen_on': False, 'listen_vol': 70, 'listen_out': '',   # hear the radio through the PC speakers                 # put the radio in CW (or DATA-U for tone keying) on start, BAND and SPOTS
+    'listen_on': False, 'listen_vol': 70, 'listen_out': '',
+    'max_power_w': 100,                     # the radio's full output, for the POWER box   # hear the radio through the PC speakers                 # put the radio in CW (or DATA-U for tone keying) on start, BAND and SPOTS
     'text_size': 1.0,                      # extra text size on top of window scaling: 1, 1.25, 1.5                  # operator sends with own paddle/keyer; app decodes + logs, never keys
     'tone': 700, 'auto_tone': True, 'spec_span': 600, 'plain_english': True,
     # speed
@@ -46,7 +47,7 @@ DEFAULTS = {
     'earcons_on': True, 'earcons_startup_only': True, 'earcon_pitch': 800, 'earcon_vol': 0.25, 'earcon_wpm': 22, 'earcon_speak': False,
     # chat profile (rag-chew quick-fills)
     'chat_rig': '', 'chat_ant': '', 'chat_pwr': '100W', 'chat_age': '', 'chat_lic': '',
-    'auto_cq_secs': 45, 'live_typing': True,
+    'auto_cq_secs': 45, 'live_typing': True, 'chat_live': False,
     # contest
     'contest_id': 'SST', 'contest_mode': 'run', 'c_name': '', 'c_state': 'CA', 'c_cls': '1D', 'c_sec': 'SDG',
     'c_park': '', 'c_nr': 'CA',

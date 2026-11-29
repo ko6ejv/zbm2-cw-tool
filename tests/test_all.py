@@ -407,17 +407,35 @@ def test_listen_monitor_plays_pushed_audio_and_refuses_the_radio():
     m.push(np.ones(10, np.float32))
     assert len(m.buf) == k                                                   # muted: nothing queued
 
+    devs = [{'name': 'USB Audio CODEC', 'max_output_channels': 2},          # 0 radio
+            {'name': 'LG SMARTGAME+', 'max_output_channels': 2},            # 1 Windows default, locked
+            {'name': 'Voicemeeter Input', 'max_output_channels': 2}]        # 2 works
+
+    class Stream:
+        def __init__(self, device=None, **k):
+            if device == 1:
+                raise RuntimeError('Device unavailable')
+            self.device = device
+        def start(self):
+            pass
+
     class FakeSD:
-        default = type('D', (), {'device': (0, 3)})
+        OutputStream = Stream
         @staticmethod
-        def query_devices(i):
-            return {'index': i, 'name': 'USB Audio CODEC' if i == 3 else 'Speakers'}
+        def query_hostapis():
+            return [{'name': 'MME', 'default_output_device': 1}]
+        @staticmethod
+        def query_devices(i=None):
+            return devs if i is None else devs[i]
     import sys
     sys.modules['sounddevice'] = FakeSD
     try:
-        ok, msg = M.Monitor().start(None, 48000)
-        assert not ok and 'transmit' in msg                                  # default output = radio codec
-        ok, msg = M.Monitor().start(5, 48000, forbid=5)
-        assert not ok                                                        # same device as TX audio
+        ok, msg = M.Monitor().start(0, 48000)
+        assert not ok and 'transmit' in msg                                  # radio codec picked: refused
+        mm = M.Monitor()
+        ok, msg = mm.start(None, 48000)
+        assert ok and mm.device_index == 2 and 'Voicemeeter' in msg          # default locked -> next speakers
+        ok, msg = M.Monitor().start(None, 48000, forbid=2)
+        assert not ok and 'LG' in msg                                        # nothing else opens: says so
     finally:
         del sys.modules['sounddevice']

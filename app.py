@@ -318,25 +318,37 @@ class App:
         self.lbl_conf.pack(side='left', padx=(6, 0))
         Tip(self.lbl_conf, 'How well we are copying them: GOOD / SHAKY / LOST. Based on signal-to-noise '
                            'and how many characters we could not read.')
+        self.v_pwr = tk.IntVar(value=int(self.cfg.get('power_w', 0) or 0))
+        self.sp_pwr = tk.Spinbox(meter, from_=1, to=max(1, int(self.cfg.get('max_power_w', 100))), increment=5,
+                                 width=4, textvariable=self.v_pwr, command=self._power_changed, bg=PANEL, fg=FG,
+                                 buttonbackground=BG, relief='flat', font=F(-20), state='disabled')
+        self.sp_pwr.bind('<Return>', lambda e: self._power_changed())
+        l_pw = tk.Label(meter, text='POWER', bg=PANEL, fg=DIM, font=F(-16))
         on = bool(self.cfg.get('listen_on'))
         self.btn_mute = tk.Button(meter, text='ON' if on else 'MUTED', bg=RX if on else TX, fg=BG,
                                   activebackground=ACC, relief='flat', bd=0, font=F(-16), cursor='hand2',
                                   command=self.toggle_mute, padx=8)
         self.btn_mute.pack(side='right', padx=(4, 10))
-        self.sc_af = ttk.Scale(meter, from_=0, to=100, orient='horizontal', length=140,
+        self.sc_af = ttk.Scale(meter, from_=0, to=100, orient='horizontal', length=110,
                                command=lambda _v: self._listen_moved())
         self._listen_quiet = True                    # setting the slider must not switch listening on
         self.sc_af.set(self.cfg.get('listen_vol', 70))
         self.sc_af.pack(side='right')
-        l_af = tk.Label(meter, text='HEAR RADIO ON PC', bg=PANEL, fg=DIM, font=F(-16))
+        l_af = tk.Label(meter, text='HEAR RADIO', bg=PANEL, fg=DIM, font=F(-16))
         l_af.pack(side='right', padx=(10, 4))
+        tk.Label(meter, text='W', bg=PANEL, fg=DIM, font=F(-16)).pack(side='right', padx=(2, 6))
+        self.sp_pwr.pack(side='right')
+        l_pw.pack(side='right', padx=(10, 4))
+        for w_ in (l_pw, self.sp_pwr):
+            Tip(w_, "Transmit power in watts, set on the radio by CAT (works from a remote PC). Type a number and "
+                    "press Enter, or use the arrows. Set the radio's maximum in Rig Setup > Radio / CAT.")
         for w_ in (l_af, self.sc_af, self.btn_mute):
             Tip(w_, "Play the radio's audio through this computer's speakers - and, over Remote Desktop / "
                     "AnyDesk / Chrome Remote Desktop, on the computer you're sitting at. Slider = volume, "
                     'button = mute. Pick the speakers in Rig Setup > Audio. Decoding is never affected.')
         self.root.after(500, lambda: setattr(self, '_listen_quiet', False))
         self.rx_conds = {}
-        self.lbl_rxcond = tk.Label(meter, text='', bg=PANEL, fg=ACC, font=F(-16), width=14, anchor='w')
+        self.lbl_rxcond = tk.Label(meter, text='', bg=PANEL, fg=ACC, font=F(-16), width=8, anchor='w')
         self.lbl_rxcond.pack(side='left', padx=(6, 0))
         Tip(self.lbl_rxcond, 'Band trouble on their signal right now: QRM = another station on top, '
                              'QRN = static, QSB = fading. NEXT already holds a polite "please repeat".')
@@ -608,6 +620,11 @@ class App:
     # ================= audio / DSP =================
     def start_audio(self):
         self.eng.start_audio()
+        if hasattr(self, 'btn_mute'):                    # keep the button honest after a restart
+            on = bool(self.cfg.get('listen_on')) and self.eng.listen.on
+            self.btn_mute.config(text='ON' if on else 'MUTED', bg=RX if on else TX)
+            if self.cfg.get('listen_out') and not on and getattr(self, '_listen_wanted', False):
+                self.set_status('Hear radio on PC: could not open those speakers - see Rig Setup > Audio', err=True)
 
     def stop_audio(self):
         self.eng.stop_audio()
@@ -752,12 +769,41 @@ class App:
         self._k = __import__('ui_theme').SCALE
         try:
             self.spec.config(height=int((58 if self.compact else 80) * self._k))
-            self.sc_af.config(length=int(140 * self._k))
+            self.sc_af.config(length=int(110 * self._k))
             self._spec_w = None                                  # rebuild the Hz grid at the new size
             self.morse.rescale()
             self.morse.render()
         except Exception:
             pass
+
+    # ---------- transmit power (CAT) ----------
+    def _power_from_radio(self, w):
+        if w is None:
+            self.sp_pwr.config(state='disabled')
+            return
+        self.sp_pwr.config(state='normal', to=self.eng.max_w())
+        self.v_pwr.set(int(w))
+
+    def _power_changed(self):
+        try:
+            w = int(self.v_pwr.get())
+        except (tk.TclError, ValueError):
+            return
+        if getattr(self, '_pwr_job', None):
+            self.root.after_cancel(self._pwr_job)
+
+        def send():
+            self._pwr_job = None
+
+            def job():
+                try:
+                    got = self.eng.set_power_w(w)
+                    self._ui(lambda: (self.v_pwr.set(got), self.set_status(f'Power set to {got} W')))
+                except Exception as ex:
+                    msg = f'Power: {ex}'
+                    self._ui(lambda: self.set_status(msg, err=True))
+            threading.Thread(target=job, daemon=True).start()
+        self._pwr_job = self.root.after(300, send)
 
     # ---------- hear the radio on this PC (remote operators) ----------
     def _listen_moved(self):
@@ -775,6 +821,8 @@ class App:
         on = on and ok
         self.btn_mute.config(text='ON' if on else 'MUTED', bg=RX if on else TX)
         self.set_status(msg, err=not ok)
+        if not ok:
+            messagebox.showwarning('Hear radio on PC', msg)
         try:
             save_cfg(self.cfg)
         except Exception:
@@ -1540,6 +1588,8 @@ class App:
             self.morse.rx(*val)
         elif kind == 'rxtext':
             self.morse.rx_text(*val)
+        elif kind == 'power':
+            self._power_from_radio(val)
         elif kind == 'bandcond':
             self._show_cond(val)
         elif kind == 'rbn':
@@ -2084,6 +2134,7 @@ class SettingsDialog:
         t = self.t_radio
         self._combo(t, 'cat_backend', 'Rig control', [x[1] for x in CAT_CHOICES],
                     _lbl(CAT_CHOICES, self.c['cat_backend']), width=52, cb=self._radio_vis)
+        self._entry(t, 'max_power_w', "Radio's maximum power (W) - for the POWER box", width=6)
         self.f_hl = tk.Frame(t, bg=BG)
         self.f_ex = tk.Frame(t, bg=BG)
         self.f_om = tk.Frame(t, bg=BG)
@@ -2465,6 +2516,7 @@ class SettingsDialog:
         c['hamlib_ptt'] = g('hamlib_ptt')
         c['tx_drive'] = int(g('tx_drive'))
         c['ptt_lead_ms'], c['ptt_tail_ms'] = int(g('ptt_lead_ms')), int(g('ptt_tail_ms'))
+        c['max_power_w'] = max(1, int(g('max_power_w') or 100))
         for k in ('hamlib_dir', 'cat_port', 'cat_databits', 'cat_stopbits', 'cat_dtr', 'cat_rts',
                   'rigctld_host', 'key_port', 'key_line', 'ptt_port', 'audio_in', 'audio_out',
                   'sidetone_out', 'listen_out', 'gt_host', 'log_path'):

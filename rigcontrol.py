@@ -94,6 +94,8 @@ class NoRig:
     def set_wpm(self, wpm): return False
     def get_af(self): return None
     def set_af(self, v): return False
+    def get_power(self): return None
+    def set_power(self, frac): return False
     def send_text(self, text): return False
     def stop_morse(self): return False
     def ptt(self, on): return False
@@ -269,6 +271,21 @@ class HamlibRig(NoRig):
 
     def set_af(self, v):
         return self.cmd(f'L AF {max(0.0, min(1.0, float(v))):.2f}')[1] == 0
+
+    def get_power(self):
+        """RF output as a fraction of the radio's maximum (Hamlib RFPOWER), or None."""
+        f, r = self.cmd('l RFPOWER')
+        if r != 0:
+            return None
+        for v in list(f.get('_', [])) + [x for k, x in f.items() if k != '_']:
+            try:
+                return max(0.0, min(1.0, float(v)))
+            except (TypeError, ValueError):
+                continue
+        return None
+
+    def set_power(self, frac):
+        return self.cmd(f'L RFPOWER {max(0.0, min(1.0, float(frac))):.3f}')[1] == 0
 
     def send_text(self, text):
         return self.cmd('b ' + text.upper())[1] == 0

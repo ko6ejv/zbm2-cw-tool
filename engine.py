@@ -94,6 +94,7 @@ class Engine:
         self.in_ch = 0
         self.freq, self.mode = 0, ''
         self.af = None
+        self.power_w = None
         self.rig = RC.NoRig()
         self.rig_ok, self.rig_err = False, ''
         self.gt = GridTrackerLink(cfg['gt_host'], cfg['gt_port'], cfg['gt_enable'], cfg.get('gt_mode', 'FT8'))
@@ -262,15 +263,18 @@ class Engine:
             return True, 'PC audio muted'
         if self.sim:
             return False, 'Simulator audio already plays through your speakers'
-        if L.stream is None or L.fs != self.fs:
-            dev = find_dev(self.cfg.get('listen_out') or self.cfg.get('sidetone_out', ''), 'output')
+        label = self.cfg.get('listen_out') or self.cfg.get('sidetone_out', '')
+        msg = ''
+        if L.stream is None or L.fs != self.fs or getattr(L, 'label', None) != label:
+            dev = find_dev(label, 'output')
             ok, msg = L.start(dev, self.fs, forbid=find_dev(self.cfg.get('audio_out', ''), 'output'))
             if not ok:
                 self.cfg['listen_on'] = False
                 return False, msg
+            L.label = label
         L.volume = self.cfg.get('listen_vol', 70) / 100 if volume is None else L.volume
         L.on = True
-        return True, f'Hearing the radio on {L.device_name}'
+        return True, msg or f'Hearing the radio on {L.device_name}'
 
     def stop_audio(self):
         self.listen.stop()
@@ -506,13 +510,14 @@ class Engine:
                         m, pb = rig.get_mode()
                         self.freq, self.mode = f or 0, m or ''
                         self.rig_ok, self.rig_err = True, ''
-                        if getattr(self, '_af_for', None) is not rig:
-                            self._af_for = rig
+                        if getattr(self, '_pwr_for', None) is not rig:
+                            self._pwr_for = rig
                             try:
-                                self.af = rig.get_af()
+                                p = rig.get_power()
                             except Exception:
-                                self.af = None
-                            self.emit('af', self.af)
+                                p = None
+                            self.power_w = None if p is None else round(p * self.max_w())
+                            self.emit('power', self.power_w)
                         if getattr(self, '_mode_set_for', None) is not rig and self.cfg.get('auto_rig_mode', True):
                             self._mode_set_for = rig            # once per CAT connection (start-up / new rig)
                             self.ensure_mode()
@@ -570,6 +575,25 @@ class Engine:
             raise RuntimeError(f'radio refused {dial / 1e6:.4f} MHz')
         self.freq = dial
         return dial
+
+    def max_w(self):
+        try:
+            return max(1, int(self.cfg.get('max_power_w', 100)))
+        except (TypeError, ValueError):
+            return 100
+
+    def set_power_w(self, w):
+        """Set RF output in watts (as a fraction of the radio's maximum). -> watts set"""
+        if type(self.rig) is RC.NoRig:
+            raise RuntimeError('no CAT connection')
+        if self.tx.busy.is_set():
+            raise RuntimeError('not while transmitting')
+        w = max(1, min(self.max_w(), int(w)))
+        if not self.rig.set_power(w / self.max_w()):
+            raise RuntimeError('radio did not accept the power change')
+        self.power_w = w
+        self.cfg['power_w'] = w
+        return w
 
     def set_af(self, v):
         if type(self.rig) is RC.NoRig:

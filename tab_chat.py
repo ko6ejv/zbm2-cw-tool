@@ -48,11 +48,12 @@ class ChatTab:
         cb.pack(side='right')
         Tip(cb, 'Calls CQ for you every N seconds while the frequency is quiet. Stops when someone answers. '
                 'You still need to be at the radio.')
-        self.v_live = tk.BooleanVar(value=self.cfg.get('live_typing', True))
-        lt = ttk.Checkbutton(bar, text='Live typing', variable=self.v_live)
+        self.v_live = tk.BooleanVar(value=self.cfg.get('chat_live', False))
+        lt = ttk.Checkbutton(bar, text='Send as I type', variable=self.v_live,
+                             command=lambda: self.cfg.__setitem__('chat_live', self.v_live.get()))
         lt.pack(side='right', padx=8)
-        Tip(lt, 'Words go out as you type them (after each space). Backspace works until a word is sent. '
-                'Off: nothing goes out until you press Enter.')
+        Tip(lt, 'OFF (normal): nothing goes out until you press Enter. ON: each word goes on the air as soon '
+                'as you type the space after it - you can\'t take it back.')
 
         self.lbl_sending = tk.Label(parent, text='', bg=BG, fg=ACC, font=F(-16), anchor='w')
         self.lbl_sending.pack(fill='x')
