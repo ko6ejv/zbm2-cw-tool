@@ -93,6 +93,7 @@ class Engine:
         self.fs = 48000
         self.in_ch = 0
         self.freq, self.mode = 0, ''
+        self.af = None
         self.rig = RC.NoRig()
         self.rig_ok, self.rig_err = False, ''
         self.gt = GridTrackerLink(cfg['gt_host'], cfg['gt_port'], cfg['gt_enable'], cfg.get('gt_mode', 'FT8'))
@@ -477,6 +478,13 @@ class Engine:
                         m, pb = rig.get_mode()
                         self.freq, self.mode = f or 0, m or ''
                         self.rig_ok, self.rig_err = True, ''
+                        if getattr(self, '_af_for', None) is not rig:
+                            self._af_for = rig
+                            try:
+                                self.af = rig.get_af()
+                            except Exception:
+                                self.af = None
+                            self.emit('af', self.af)
                         if getattr(self, '_mode_set_for', None) is not rig and self.cfg.get('auto_rig_mode', True):
                             self._mode_set_for = rig            # once per CAT connection (start-up / new rig)
                             self.ensure_mode()
@@ -534,6 +542,26 @@ class Engine:
             raise RuntimeError(f'radio refused {dial / 1e6:.4f} MHz')
         self.freq = dial
         return dial
+
+    def set_af(self, v):
+        if type(self.rig) is RC.NoRig:
+            raise RuntimeError('no CAT connection')
+        if not self.rig.set_af(v):
+            raise RuntimeError('radio did not accept the volume change')
+        self.af = v
+        return v
+
+    def tune_dial(self, hz):
+        """Manual tuning: set the dial exactly (no tone offset). Listening is allowed anywhere; the license
+        guard still checks before every transmission."""
+        if self.tx.busy.is_set():
+            raise RuntimeError('not while transmitting')
+        if type(self.rig) is RC.NoRig:
+            raise RuntimeError('no CAT connection')
+        if not self.rig.set_freq(int(hz)):
+            raise RuntimeError(f'radio refused {hz / 1e6:.4f} MHz')
+        self.freq = int(hz)
+        return int(hz)
 
     def wanted_mode(self):
         return 'DATA' if self.cfg.get('key_method') == 'audio' else 'CW'

@@ -188,7 +188,12 @@ class App:
         b_tune = ttk.Button(fr0, text='TUNE', width=5, command=self._tune)
         b_tune.pack(side='left', padx=(0, 4))
         b_spots = ttk.Button(fr0, text='SPOTS', width=6, command=lambda: self.single('spots', lambda: SpotsWindow(self)))
-        b_spots.pack(side='left', padx=(0, 8))
+        b_spots.pack(side='left', padx=(0, 4))
+        b_open = ttk.Button(fr0, text='CLEAR FREQ', command=self.find_open_freq)
+        b_open.pack(side='left', padx=(0, 8))
+        Tip(b_open, 'Find a clear spot to call CQ on this band: inside your privileges, away from every '
+                    'station the Reverse Beacon Network heard in the last 10 minutes and from the usual '
+                    'QRP / club frequencies. It tunes there and puts "QRL?" in NEXT - listen and ask first.')
         Tip(b_spots, 'Who is on CW right now (Reverse Beacon Network skimmers). Double-click one to tune to it. '
                      'The numbers in the BAND list are stations heard in the last 10 minutes near you.')
         Tip(b_tune, "Start the radio's antenna tuner (built-in or external ATU) by CAT. Radios without a "
@@ -211,10 +216,32 @@ class App:
         tframe.pack(side='left', padx=10)
         fcen = tk.Frame(hdr, bg=BG)
         fcen.pack(side='left', fill='both', expand=True)
-        self.lbl_freq = tk.Label(fcen, text='--.---.--', bg=BG, fg=ACC, font=(UI, -48), bd=0, padx=0, pady=0)
-        self.lbl_freq.place(relx=0.5, rely=0.5, anchor='center')    # placed: never pushes the header taller
+        self.lbl_freq = tk.Label(fcen, text='--.---.--', bg=BG, fg=ACC, font=(UI, -48), bd=0, padx=0, pady=0,
+                                 cursor='sb_h_double_arrow')
+        self.lbl_freq.place(relx=0.5, rely=0.4, anchor='center')    # placed: never pushes the header taller
         fcen.bind('<Configure>', self._fit_freq)
-        Tip(self.lbl_freq, 'Radio frequency (MHz.kHz.Hz), read by CAT.')
+        Tip(self.lbl_freq, 'Radio frequency (MHz.kHz.Hz), read by CAT.\nTUNE FROM HERE: roll the mouse wheel '
+                           '(hold Shift for 1 kHz steps), use the arrow buttons below, or click the number and '
+                           'type a frequency. Keys: Ctrl+Left/Right and Ctrl+Up/Down.')
+        # manual tuning for remote operators (no VFO knob in reach)
+        tb = tk.Frame(fcen, bg=BG)
+        tb.place(relx=0.5, rely=1.0, anchor='s')
+        for txt, d in (('-1k', -1000), ('-100', -100), ('-10', -10), ('+10', 10), ('+100', 100), ('+1k', 1000)):
+            b = tk.Button(tb, text=txt, command=lambda dd=d: self.tune_by(dd), bg=BG, fg=FG, activebackground=ACC,
+                          activeforeground=BG, relief='solid', bd=1, font=F(-16), padx=4, pady=0, cursor='hand2')
+            b.pack(side='left', padx=1)
+            Tip(b, f'Tune the radio {"up" if d > 0 else "down"} {abs(d)} Hz')
+        self.lbl_freq.bind('<MouseWheel>', self._freq_wheel)
+        self.lbl_freq.bind('<Shift-MouseWheel>', lambda e: self._freq_wheel(e, 1000))
+        self.lbl_freq.bind('<Button-4>', lambda e: self.tune_by(100))        # X11 wheel
+        self.lbl_freq.bind('<Button-5>', lambda e: self.tune_by(-100))
+        self.lbl_freq.bind('<Shift-Button-4>', lambda e: self.tune_by(1000))
+        self.lbl_freq.bind('<Shift-Button-5>', lambda e: self.tune_by(-1000))
+        self.lbl_freq.bind('<Button-1>', lambda e: self._freq_entry())
+        r.bind('<Control-Left>', lambda e: self.tune_by(-100))
+        r.bind('<Control-Right>', lambda e: self.tune_by(100))
+        r.bind('<Control-Down>', lambda e: self.tune_by(-1000))
+        r.bind('<Control-Up>', lambda e: self.tune_by(1000))
         tk.Label(tframe, text=' ZBM2 CW TOOL ', bg=ACC, fg=BG, font=F(-18 if C else -32)).pack(
             anchor='w', pady=(2, 2) if C else (4, 6))
         self.lbl_station = tk.Label(tframe, bg=BG, fg=DIM, font=F(-13 if C else -16), justify='left',
@@ -291,6 +318,20 @@ class App:
         self.lbl_conf.pack(side='left', padx=(6, 0))
         Tip(self.lbl_conf, 'How well we are copying them: GOOD / SHAKY / LOST. Based on signal-to-noise '
                            'and how many characters we could not read.')
+        self.btn_mute = tk.Button(meter, text='MUTE', bg=PANEL, fg=FG, activebackground=ACC, relief='solid',
+                                  bd=1, font=F(-16), cursor='hand2', command=self.toggle_mute, padx=6)
+        self.btn_mute.pack(side='right', padx=(4, 10))
+        self.v_af = tk.DoubleVar(value=-1)
+        self.sc_af = ttk.Scale(meter, from_=0, to=100, orient='horizontal', length=140,
+                               command=lambda _v: self._af_moved())
+        self.sc_af.pack(side='right')
+        l_af = tk.Label(meter, text='RADIO VOL', bg=PANEL, fg=DIM, font=F(-16))
+        l_af.pack(side='right', padx=(10, 4))
+        for w_ in (l_af, self.sc_af):
+            Tip(w_, "The radio's speaker volume (AF gain) by CAT - for when you're not at the radio. "
+                    'MUTE silences it; click again to bring the volume back. Decoding is not affected.')
+        self._af_muted_from = None
+        self._af_from_radio(None)               # enabled once the radio reports its volume
         self.rx_conds = {}
         self.lbl_rxcond = tk.Label(meter, text='', bg=PANEL, fg=ACC, font=F(-16), width=14, anchor='w')
         self.lbl_rxcond.pack(side='left', padx=(6, 0))
@@ -305,6 +346,7 @@ class App:
         self.spec = tk.Canvas(specf, height=int((58 if C else 80) * self._k), bg='#000000', highlightthickness=0, cursor='crosshair')
         self.spec.pack(side='left', fill='x', expand=True)
         self.spec.bind('<Button-1>', self._spec_click)
+        self.spec.bind('<Double-Button-1>', self._spec_zero_beat)
         lv = tk.Frame(specf, bg=PANEL)
         lv.pack(side='left', fill='y', padx=6)
         tk.Label(lv, text='SPAN', bg=PANEL, fg=DIM, font=F(-16)).pack()
@@ -707,15 +749,167 @@ class App:
         self._k = __import__('ui_theme').SCALE
         try:
             self.spec.config(height=int((58 if self.compact else 80) * self._k))
+            self.sc_af.config(length=int(140 * self._k))
             self._spec_w = None                                  # rebuild the Hz grid at the new size
             self.morse.rescale()
             self.morse.render()
         except Exception:
             pass
 
+    # ---------- radio volume (remote operators) ----------
+    def _af_from_radio(self, v):
+        self._af_quiet = True
+        try:
+            if v is None:
+                self.sc_af.state(['disabled'])
+                self.btn_mute.config(state='disabled')
+            else:
+                self.sc_af.state(['!disabled'])
+                self.btn_mute.config(state='normal')
+                self.sc_af.set(round(v * 100))
+        finally:
+            self._af_quiet = False
+
+    def _af_moved(self):
+        if getattr(self, '_af_quiet', False):
+            return
+        if self._af_muted_from is not None:            # moving the slider un-mutes
+            self._af_muted_from = None
+            self.btn_mute.config(text='MUTE', bg=PANEL, fg=FG)
+        if getattr(self, '_af_job', None):
+            self.root.after_cancel(self._af_job)
+        self._af_job = self.root.after(150, lambda: self._af_send(self.sc_af.get() / 100))
+
+    def _af_send(self, v):
+        self._af_job = None
+
+        def job():
+            try:
+                self.eng.set_af(v)
+            except Exception as ex:
+                msg = f'Volume: {ex}'
+                self._ui(lambda: self.set_status(msg, err=True))
+        threading.Thread(target=job, daemon=True).start()
+
+    def toggle_mute(self):
+        if self._af_muted_from is None:
+            self._af_muted_from = self.sc_af.get() / 100 or 0.3
+            self.btn_mute.config(text='MUTED', bg=TX, fg=BG)
+            self._af_send(0.0)
+            self.set_status('Radio speaker muted (decoding keeps running). Click MUTED to turn it back on.')
+        else:
+            v, self._af_muted_from = self._af_muted_from, None
+            self.btn_mute.config(text='MUTE', bg=PANEL, fg=FG)
+            self._af_send(v)
+            self.set_status(f'Radio volume back to {round(v * 100)}')
+
+    # ---------- clear spot to call CQ ----------
+    def find_open_freq(self):
+        band = Q.band_for(self.freq) if self.freq else ''
+        if not band:
+            self.set_status('Pick a BAND first (no frequency from the radio)', err=True)
+            return None
+        r = getattr(self.eng, 'rbn', None)
+        busy = [sp['hz'] for sp in r.on_band(band)] if r is not None else []
+        picks = Q.open_freqs(band, self.cfg.get('license_class', 'Technician'), busy)
+        if not picks:
+            self.set_status(f'No clear spot found on {band} inside your privileges - try another band', err=True)
+            return None
+        hz, gap = picks[0]
+        self.tune_to(hz)
+
+        def ensure():
+            try:
+                self.eng.ensure_mode()
+            except Exception:
+                pass
+        threading.Thread(target=ensure, daemon=True).start()
+        if self.current_tab() == 'qso':
+            self.v_sug.set('QRL?')
+            self.suggest_dirty = True
+        other = ', '.join(f'{f / 1e6:.3f}' for f, _ in picks[1:])
+        src = f'{len(busy)} stations heard on {band} by RBN' if r is not None else 'RBN off - not checked against live spots'
+        self.set_status(f'Clear spot: {hz / 1e6:.4f} MHz ({src}). LISTEN first, send QRL? (F1) - if nobody '
+                        f'answers, call CQ.' + (f'  Also clear: {other}' if other else ''))
+        return hz
+
+    # ---------- manual tuning (remote operators) ----------
+    def _freq_wheel(self, e, step=100):
+        self.tune_by(step if e.delta > 0 else -step)
+
+    def tune_by(self, delta):
+        """Step the radio's frequency. Rapid clicks/wheel add up; only the latest target goes to the radio."""
+        base = getattr(self, '_tune_target', 0) or self.freq
+        if not base:
+            self.set_status("Can't tune: no frequency from the radio (CAT not connected)", err=True)
+            return
+        self._tune_target = int(base + delta)
+        self._show_freq(self._tune_target)
+        if getattr(self, '_tune_job', None):
+            self.root.after_cancel(self._tune_job)
+        self._tune_job = self.root.after(120, self._tune_send)
+
+    def tune_to(self, hz):
+        self._tune_target = int(hz)
+        self._show_freq(self._tune_target)
+        self._tune_send()
+
+    def _tune_send(self):
+        self._tune_job = None
+        hz = getattr(self, '_tune_target', 0)
+        if not hz:
+            return
+
+        def job():
+            try:
+                self.eng.tune_dial(hz)
+                self._ui(lambda: self.set_status(f'Tuned to {hz / 1e6:.5f} MHz'))
+            except Exception as ex:
+                msg = f'Tune: {ex}'
+                self._ui(lambda: self.set_status(msg, err=True))
+            finally:
+                def done():
+                    if getattr(self, '_tune_target', 0) == hz:
+                        self._tune_target = 0
+                self._ui(done)
+        threading.Thread(target=job, daemon=True).start()
+
+    def _show_freq(self, f):
+        self.lbl_freq.config(text=f'{f // 1000000}.{(f // 1000) % 1000:03d}.{(f % 1000) // 10:02d}')
+
+    def _freq_entry(self):
+        """Click the frequency: type a new one (7030, 7.030, 7030.5 or 7030500 all work)."""
+        w = tk.Toplevel(self.root)
+        w.title('Go to frequency')
+        w.configure(bg=BG)
+        w.transient(self.root)
+        tk.Label(w, text='Frequency (kHz or MHz):', bg=BG, fg=FG, font=F(-20)).pack(padx=16, pady=(14, 6))
+        v = caps(tk.StringVar(value=f'{self.freq / 1000:.2f}' if self.freq else ''))
+        e = tk.Entry(w, textvariable=v, bg=PANEL, fg=FG, insertbackground=FG, font=F(-32), width=12,
+                     relief='flat', justify='center')
+        e.pack(padx=16)
+        e.select_range(0, 'end')
+        e.focus_set()
+
+        def go(_=None):
+            hz = parse_freq(v.get())
+            if not hz:
+                self.set_status(f'"{v.get()}" is not a frequency', err=True)
+                return
+            w.destroy()
+            self.tune_to(hz)
+        e.bind('<Return>', go)
+        e.bind('<Escape>', lambda _: w.destroy())
+        bar = tk.Frame(w, bg=BG)
+        bar.pack(fill='x', padx=16, pady=12)
+        ttk.Button(bar, text='Go', style='Send.TButton', command=go).pack(side='right')
+        ttk.Button(bar, text='Cancel', command=w.destroy).pack(side='right', padx=8)
+        w.var, w.go = v, go
+        return w
+
     def _fit_freq(self, e):
-        """Frequency fills the header bar: as tall as the bar, as wide as the space allows."""
-        size = int(min(e.height * 1.0, e.width / 4.4))
+        """Frequency fills the header bar (above the tuning buttons), as wide as the space allows."""
+        size = int(min(e.height * 0.72, e.width / 4.4))
         size = max(24, size // 4 * 4)
         if size != getattr(self, '_freq_px', 0):
             self._freq_px = size
@@ -1315,7 +1509,7 @@ class App:
         elif kind == 'rig':
             if self.alert and self.alert.code == 'QSY' and self.freq != getattr(self, '_qsy_at', self.freq):
                 self.clear_banner('QSY')
-            if self.rig_ok:
+            if self.rig_ok and not getattr(self, '_tune_target', 0):
                 f = self.freq
                 self.lbl_freq.config(text=f'{f // 1000000}.{(f // 1000) % 1000:03d}.{(f % 1000) // 10:02d}')
                 self.lbl_rig.config(text=f'{self.mode}  {Q.band_for(f)} | {self.rig.name}  [OK]')
@@ -1368,6 +1562,8 @@ class App:
             self.morse.rx(*val)
         elif kind == 'rxtext':
             self.morse.rx_text(*val)
+        elif kind == 'af':
+            self._af_from_radio(val)
         elif kind == 'bandcond':
             self._show_cond(val)
         elif kind == 'rbn':
@@ -1549,12 +1745,26 @@ class App:
         self.set_status(f'Locked onto the signal at {f:.0f} Hz - click elsewhere to switch, or untick A and tick it again to search')
         self._save_quick()
 
+    def _spec_zero_beat(self, e):
+        """Double-click a signal: retune the radio so that station sits exactly on your tone (zero-beat)."""
+        W = max(self.spec.winfo_width(), 100)
+        lo, hi = self._spec_key[1], self._spec_key[2]
+        f = lo + e.x / W * (hi - lo)
+        tone = int(self.v_tone.get())
+        if not self.freq:
+            self.set_status("Can't zero-beat: no frequency from the radio", err=True)
+            return
+        lower = str(getattr(self.eng, 'mode', '')).upper() in ('CWR', 'LSB', 'PKTLSB')
+        delta = int(round((tone - f) if lower else (f - tone)))
+        self.tune_by(delta)
+        self.set_status(f'Zero-beat: moved the radio {delta:+d} Hz to put that signal on your {tone} Hz tone')
+
     # ---------- plain English ----------
     def _toggle_plain(self):
         on = self.v_plain_cb.get()
         self.v_plain.set(on)
         if on:
-            self.engf.pack(side='bottom', fill='x', pady=(3 if self.compact else 6, 0), before=self.txt)
+            self.engf.pack(side='bottom', fill='both', expand=True, pady=(3 if self.compact else 6, 0), before=self.txt)
         else:
             self.engf.pack_forget()
         self.lbl_means.config(text='' if not on else self.lbl_means.cget('text'))
@@ -1736,6 +1946,20 @@ PTT_CHOICES = [('VOX', 'None - radio break-in (CW) / VOX'), ('CAT', 'CAT command
                ('RTS', 'RTS line'), ('DTR', 'DTR line')]
 HS_CHOICES = [('Default', 'Default'), ('None', 'None'), ('Hardware', 'Hardware (RTS/CTS)'),
               ('XONXOFF', 'XON/XOFF')]
+
+
+def parse_freq(text):
+    """'7030' / '7.030' / '7030.5' / '7030500' / '14 025' -> Hz (1.8-450 MHz), else 0."""
+    t = str(text).strip().upper().replace(',', '.').replace(' ', '').rstrip('HZKM')
+    try:
+        v = float(t)
+    except ValueError:
+        return 0
+    for mult in (1e6, 1e3, 1):                 # MHz, kHz, Hz - first that lands in the ham range wins
+        hz = v * mult
+        if 1.8e6 <= hz <= 450e6:
+            return int(round(hz))
+    return 0
 
 
 class SpotsWindow:

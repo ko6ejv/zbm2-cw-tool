@@ -427,3 +427,71 @@ def test_band_and_spot_set_the_radio_mode(app):
     r.calls.clear()
     assert a.eng.qsy_freq(7031000) == 7030300                # USB dial below the CW signal
     assert r.calls == ['PKTUSB', 7030300]
+
+
+def test_manual_tuning_for_remote_ops(app):
+    import app as A
+    import rigcontrol as RC
+    a, root = app, app.root
+    assert A.parse_freq('7030') == 7030000 and A.parse_freq('7.0305') == 7030500
+    assert A.parse_freq('14 025.5') == 14025500 and A.parse_freq('7030500') == 7030500 and A.parse_freq('abc') == 0
+
+    class FakeRig(RC.NoRig):
+        def __init__(self):
+            self.f = [7030000]
+        def get_freq(self):
+            return self.f[-1]
+        def set_freq(self, hz):
+            self.f.append(int(hz)); return True
+    r = a.eng.rig = FakeRig()
+    a.eng.freq = 7030000
+    for _ in range(3):
+        a.tune_by(100)                                   # three quick clicks -> one CAT command
+    pump(root, 0.6)
+    assert r.f == [7030000, 7030300] and a.eng.freq == 7030300
+    a.tune_by(-1000); pump(root, 0.6)
+    assert r.f[-1] == 7029300
+    w = a._freq_entry()                                  # click the frequency, type, Enter
+    w.var.set('7.040'); w.go(); pump(root, 0.6)
+    assert r.f[-1] == 7040000
+    assert not a._errors, a._errors
+
+
+
+def test_radio_volume_and_mute(app):
+    import rigcontrol as RC
+    a, root = app, app.root
+
+    class FakeRig(RC.NoRig):
+        def __init__(self):
+            self.af = []
+        def get_freq(self):
+            return 7030000
+        def get_af(self):
+            return 0.4
+        def set_af(self, v):
+            self.af.append(round(v, 2)); return True
+    r = a.eng.rig = FakeRig()
+    pump(root, 2.5)                                         # rig loop reads the volume once
+    assert round(a.sc_af.get()) == 40
+    a.toggle_mute(); pump(root, 0.4)
+    assert r.af[-1] == 0.0 and a.btn_mute.cget('text') == 'MUTED'
+    a.toggle_mute(); pump(root, 0.4)
+    assert r.af[-1] == 0.4 and a.btn_mute.cget('text') == 'MUTE'
+    assert not a._errors, a._errors
+
+
+def test_clear_spot_to_call_cq(app):
+    import qso as Q
+    busy = [7026000, 7028500, 7031000, 7033000, 7040000]
+    picks = Q.open_freqs('40M', 'General', busy)
+    assert picks
+    for f, gap in picks:
+        assert 7025000 <= f <= 7060000 and Q.cw_allowed(f, 'General')[0]
+        assert min(abs(f - b) for b in busy + [7030000, 7055000]) >= 1500
+    assert all(f >= 7025000 for f, _ in Q.open_freqs('40M', 'Technician', busy))
+    a = app
+    a.eng.freq = 7030000
+    hz = a.find_open_freq()
+    assert hz and a.v_sug.get() == 'QRL?'
+    assert not a._errors, a._errors
