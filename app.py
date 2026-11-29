@@ -548,6 +548,14 @@ class App:
             else:
                 lab.pack(anchor='w', pady=(2, 0))
                 ent.pack(fill='x', ipady=0)
+            if key == 'call':                   # country straight from the callsign (offline, cty.dat)
+                self.lbl_country = tk.Label(host, text='', bg=BG, fg=ACC, font=F(-18), anchor='w')
+                if C:
+                    self.lbl_country.grid(row=row, column=2, sticky='w', padx=(4, 0))
+                else:
+                    self.lbl_country.pack(fill='x')
+                Tip(self.lbl_country, 'Their country (DXCC entity), worked out from the callsign. '
+                                      'Portable calls count where they are: DL/W1AW = Germany, W1AW/KH6 = Hawaii.')
             ent.bind('<KeyRelease>', lambda ev, k=key: self.user_edit.add(k))
             ent.bind('<FocusOut>', lambda ev, k=key: self._field_edited(k))
             ent.bind('<Return>', lambda ev, k=key: self._field_edited(k))
@@ -949,27 +957,51 @@ class App:
         f = tk.Frame(parent, bg=BG)
         f.grid(row=0, column=3, columnspan=2, rowspan=2, sticky='ne', padx=(8, 2))
         fs = -11 if self.compact else -13
-        tk.Label(f, text='BANDS  day night', bg=BG, fg=DIM, font=F(fs)).grid(row=0, column=0, columnspan=6,
-                                                                              sticky='w')
+        self._cond_head = tk.Label(f, text='BANDS', bg=BG, fg=DIM, font=F(fs))
+        self._cond_head.grid(row=0, column=0, sticky='w')
+        for c in (0, 3):                                   # a DAY / NIGHT heading over each dot column
+            tk.Label(f, text='DAY', bg=BG, fg=ACC, font=F(fs)).grid(row=0, column=c + 1, padx=1)
+            tk.Label(f, text='NITE', bg=BG, fg=DIM, font=F(fs)).grid(row=0, column=c + 2, padx=(1, 8))
         self._cond_dots = {}
         for i, p in enumerate(['80m-40m', '30m-20m', '17m-15m', '12m-10m']):
             r, c = 1 + i // 2, (i % 2) * 3
-            tk.Label(f, text=p.replace('m', '').replace('-', '-') + ' ', bg=BG, fg=FG,
-                     font=F(fs)).grid(row=r, column=c, sticky='e')
+            tk.Label(f, text=p.replace('m', '') + ' ', bg=BG, fg=FG, font=F(fs)).grid(row=r, column=c, sticky='e')
             d = [tk.Label(f, text='\u25cf', bg=BG, fg=DIM, font=F(fs - 2)) for _ in range(2)]
             d[0].grid(row=r, column=c + 1)
             d[1].grid(row=r, column=c + 2, padx=(0, 8))
             self._cond_dots[p] = d
+            self._cond_dot_tips = getattr(self, '_cond_dot_tips', {})
+            self._cond_dot_tips[p] = (Tip(d[0], f'{p} by DAY: waiting for hamqsl.com'),
+                                      Tip(d[1], f'{p} at NIGHT: waiting for hamqsl.com'))
         self._cond_tip = Tip(f, 'HF band conditions (N0NBH / hamqsl.com), refreshed every 30 min when online. '
-                                'Green = good, yellow = fair, red = poor; left dot day, right dot night.')
+                                'Green = good, yellow = fair, red = poor. DAY column = daytime, NITE = night.')
+        if not self.cfg.get('bandcond_enable', True):
+            self._cond_off('turned off - tick it in Rig Setup > Sounds & Chat')
+
+    def _cond_off(self, why):
+        self._cond_head.config(text='BANDS ?', fg=TX)
+        for dl, nl in self._cond_dots.values():
+            dl.config(fg=DIM)
+            nl.config(fg=DIM)
+        self._cond_tip.text = f'HF band conditions: {why}'
+        for p, (td, tn) in getattr(self, '_cond_dot_tips', {}).items():
+            td.text = tn.text = f'Band conditions: {why}'
 
     def _show_cond(self, c):
+        if isinstance(c, dict) and c.get('error'):
+            self._cond_off(f"couldn't reach hamqsl.com ({c['error']}) - trying again in a few minutes")
+            return
+        self._cond_head.config(text='BANDS', fg=DIM)
         for p, (dl, nl) in self._cond_dots.items():
             day, night = c['bands'].get(p, ('', ''))
             dl.config(fg=self.COND_COL.get(day.lower(), DIM))
             nl.config(fg=self.COND_COL.get(night.lower(), DIM))
-        words = '  '.join(f"{p}: {d}/{n}" for p, (d, n) in c['bands'].items())
-        self._cond_tip.text = (f"HF band conditions (N0NBH), day/night:\n{words}\n"
+            tips = getattr(self, '_cond_dot_tips', {}).get(p)
+            if tips:
+                tips[0].text = f'{p} by DAY: {day or "?"}'
+                tips[1].text = f'{p} at NIGHT: {night or "?"}'
+        words = '\n'.join(f"  {p}:  day {d or '?'}  /  night {n or '?'}" for p, (d, n) in c['bands'].items())
+        self._cond_tip.text = (f"HF band conditions (N0NBH):\n{words}\n"
                                f"SFI {c['sfi']}  K {c['k']}  noise {c['noise']}  ({c['updated'].strip()})\n"
                                'Green = good, yellow = fair, red = poor.')
 
@@ -1108,8 +1140,19 @@ class App:
         self._refresh_info()
         self._refresh_suggestion(force=True)
 
+    def _show_country(self, call):
+        try:
+            import dxcc
+            e = dxcc.lookup(call) if call else None
+        except Exception:
+            e = None
+        self.lbl_country.config(text=(f"{e['name']}  ({e['cont']}, CQ {e['cq']})" if e else
+                                      ('country ?' if call else '')))
+
     def _refresh_info(self):
         q = self.qso
+        if hasattr(self, 'lbl_country'):
+            self._show_country(q.call)
         if q.call and not q.freq and self.freq:
             q.freq = self.freq                 # log the band the contact happened on
         self._show_heard()
@@ -2013,6 +2056,35 @@ def parse_freq(text):
     return 0
 
 
+def call_matches(call, q):
+    """SPOTS search: '' = all; 'W6' = starts with W6; '6' = call area 6 (first digit); '*X' / 'K*6*' = pattern."""
+    q = (q or '').strip().upper()
+    call = (call or '').upper()
+    if not q:
+        return True
+    if '*' in q or '?' in q:
+        import fnmatch
+        return fnmatch.fnmatchcase(call, q)
+    if q.isdigit():
+        parts = call.split('/')
+        area = next((p for p in parts[1:] if len(p) == 1 and p.isdigit()), None)    # W1AW/6 -> 6
+        if area is None:
+            m = re.search(r'\d', max(parts, key=len))
+            area = m.group(0) if m else None
+        return area == q
+    if call.startswith(q):
+        return True
+    return len(q) >= 3 and q.isalpha() and q in _country(call).upper()
+
+
+def _country(call):
+    try:
+        import dxcc
+        return dxcc.country(call)
+    except Exception:
+        return ''
+
+
 class SpotsWindow:
     """CW stations the Reverse Beacon Network heard on a band in the last 10 minutes.
     Double-click (or Enter) tunes the radio to one."""
@@ -2033,16 +2105,31 @@ class SpotsWindow:
         self.v_all = tk.BooleanVar(value=False)
         ttk.Checkbutton(top, text='Heard anywhere (not just near me)', variable=self.v_all,
                         command=self.refresh).pack(side='left', padx=8)
+        sf = tk.Frame(w, bg=BG)
+        sf.pack(fill='x', padx=8, pady=(0, 4))
+        tk.Label(sf, text='Find', bg=BG, fg=FG, font=F(-16)).pack(side='left')
+        self.v_find = caps(tk.StringVar())
+        ef = tk.Entry(sf, textvariable=self.v_find, bg=PANEL, fg=FG, insertbackground=FG, font=F(-20), width=10,
+                      relief='flat')
+        ef.pack(side='left', padx=6)
+        ef.bind('<KeyRelease>', lambda e: self.refresh(rearm=False))
+        ttk.Button(sf, text='Clear', command=lambda: (self.v_find.set(''), self.refresh(rearm=False))).pack(side='left')
+        tk.Label(sf, text=' e.g. W6   6   JAPAN   *X', bg=BG, fg=DIM, font=F(-14)).pack(side='left')
+        Tip(ef, 'Narrow the list: a prefix (W6, VE, JA), a call-area number (6 = W6/K6/N6/KO6...), '
+                'a country (JAPAN, CANADA, HAWAII) or a pattern with * (K*6*, *X).')
+        self.sort_col, self.sort_rev = 'khz', False
         self.lbl = tk.Label(w, text='', bg=BG, fg=DIM, font=F(-14), anchor='w')
         self.lbl.pack(fill='x', padx=8)
         k = __import__('ui_theme').SCALE
         ttk.Style().configure('Treeview', rowheight=int(24 * k), font=F(-16))
         ttk.Style().configure('Treeview.Heading', font=F(-16))
         w.geometry(f'{int(680 * k)}x{int(480 * k)}' if not app.compact else '560x380')
-        cols = ('khz', 'call', 'mark', 'wpm', 'db', 'age', 'what')
+        cols = ('khz', 'call', 'cty', 'mark', 'wpm', 'db', 'age', 'what')
         self.tv = ttk.Treeview(w, columns=cols, show='headings', height=14)
-        for c, t, wd in zip(cols, ('kHz', 'Call', '', 'WPM', 'dB', 'Age', ''), (90, 110, 120, 55, 50, 60, 70)):
-            self.tv.heading(c, text=t)
+        names = ('kHz', 'Call', 'Country', 'Status', 'WPM', 'dB', 'Age', 'Type')
+        self._titles = dict(zip(cols, names))
+        for c, t, wd in zip(cols, names, (90, 110, 150, 120, 55, 50, 60, 70)):
+            self.tv.heading(c, text=t, command=lambda cc=c: self.sort_by(cc))
             self.tv.column(c, width=int(wd * k), anchor='w')
         self.tv.tag_configure('dupe', foreground=DIM)
         self.tv.tag_configure('visited', foreground=ACC)
@@ -2057,39 +2144,75 @@ class SpotsWindow:
         self._rows = {}
         self.refresh()
 
-    def refresh(self):
+    def sort_by(self, col):
+        """Click a column header: sort by it; click again to reverse."""
+        self.sort_rev = (not self.sort_rev) if col == self.sort_col else col in ('db', 'wpm')
+        self.sort_col = col
+        for c, t in self._titles.items():
+            self.tv.heading(c, text=t + ((' v' if self.sort_rev else ' ^') if c == self.sort_col else ''))
+        self.refresh(rearm=False)
+
+    def _sort_key(self, row):
+        s, mark = row
+        c = self.sort_col
+        if c == 'khz':
+            return s['hz']
+        if c == 'call':
+            return s['call']
+        if c == 'cty':
+            return (_country(s['call']), s['hz'])
+        if c == 'mark':
+            return ({'LOGGED (dupe)': 2, 'been there': 1}.get(mark, 0), s['hz'])
+        if c == 'wpm':
+            return s['wpm']
+        if c == 'db':
+            return s['snr']
+        if c == 'age':
+            return -s['t']
+        return (s.get('kind', ''), s['hz'])
+
+    def refresh(self, rearm=True):
         if not self.w.winfo_exists():
             return
         import time as _t
         r = getattr(self.app.eng, 'rbn', None)
+        sel = self.tv.selection()
+        keep = self._rows.get(sel[0], {}).get('call') if sel else None
         self.tv.delete(*self.tv.get_children())
         self._rows = {}
         if r is None:
             self.lbl.config(text='Off - set your callsign and turn on "Live CW activity" in Rig Setup.')
         else:
             band = self.v_band.get()
-            sp = [s for s in r.on_band(band) if s['near'] or self.v_all.get()]
-            sp.sort(key=lambda s: s['hz'])                       # low to high, like the dial
             logged = Q.worked_set(self.app.cfg.get('log_path', ''))
+            rows = []
+            for sp in r.on_band(band):
+                if not (sp['near'] or self.v_all.get()):
+                    continue
+                call = sp['call'].upper()
+                mark = ('LOGGED (dupe)' if (call, band) in logged else
+                        'been there' if (call, band) in self.app.visited else '')
+                rows.append((sp, mark))
+            total = len(rows)
+            rows = [x for x in rows if call_matches(x[0]['call'], self.v_find.get())]
+            rows.sort(key=self._sort_key, reverse=self.sort_rev)
             now = _t.time()
             nd = 0
-            for s in sp[:200]:
-                call = s['call'].upper()
-                if (call, band) in logged:
-                    mark, tag = 'LOGGED (dupe)', 'dupe'
-                    nd += 1
-                elif (call, band) in self.app.visited:
-                    mark, tag = 'been there', 'visited'
-                else:
-                    mark, tag = '', 'new'
+            for sp, mark in rows[:200]:
+                tag = {'LOGGED (dupe)': 'dupe', 'been there': 'visited'}.get(mark, 'new')
+                nd += tag == 'dupe'
                 iid = self.tv.insert('', 'end', tags=(tag,), values=(
-                    f"{s['hz'] / 1000:.1f}", call, mark, s['wpm'], s['snr'], f"{int((now - s['t']) // 60)} min",
-                    s['kind']))
-                self._rows[iid] = s
+                    f"{sp['hz'] / 1000:.1f}", sp['call'].upper(), _country(sp['call']), mark, sp['wpm'], sp['snr'],
+                    f"{int((now - sp['t']) // 60)} min", sp['kind']))
+                self._rows[iid] = sp
+                if keep and sp['call'] == keep:
+                    self.tv.selection_set(iid)
             state = 'connected' if r.connected else 'connecting...'
-            self.lbl.config(text=f'{len(sp)} stations on {band}, {nd} already in your log ({state}). '
-                                 f'Double-click to tune.')
-        self.w.after(15000, self.refresh)
+            shown = f'{len(rows)} of {total}' if self.v_find.get().strip() else f'{total}'
+            self.lbl.config(text=f'{shown} stations on {band}, {nd} already in your log ({state}). '
+                                 f'Click a heading to sort. Double-click to tune.')
+        if rearm:
+            self.w.after(15000, self.refresh)
 
     def tune(self):
         sel = self.tv.selection()
@@ -2131,7 +2254,21 @@ class SettingsDialog:
         w.configure(bg=BG)
         w.transient(app.root)
         w.grab_set()
-        w.geometry('1040x700')
+        k = __import__('ui_theme').SCALE
+        sw, sh = w.winfo_screenwidth(), w.winfo_screenheight()
+        w.geometry(f'{min(int(1100 * k), sw - 40)}x{min(int(760 * k), sh - 80)}+20+20')
+        w.minsize(700, 420)
+        # Save / Cancel first, docked at the bottom: always on screen however long a tab gets
+        bf = tk.Frame(w, bg=PANEL, highlightthickness=1, highlightbackground=DIM)
+        bf.pack(side='bottom', fill='x')
+        self.lbl_save = tk.Label(bf, text='Changes take effect when you press SAVE.', bg=PANEL, fg=DIM, font=F(-16))
+        self.lbl_save.pack(side='left', padx=12)
+        ttk.Button(bf, text='SAVE  (Ctrl+S)', style='Send.TButton', command=self.save).pack(side='right', padx=10,
+                                                                                         pady=8, ipadx=10, ipady=4)
+        ttk.Button(bf, text='CANCEL  (Esc)', command=self.cancel).pack(side='right', pady=8, ipadx=6, ipady=4)
+        w.bind('<Control-s>', lambda e: self.save())
+        w.bind('<Control-S>', lambda e: self.save())
+        w.bind('<Escape>', lambda e: self.cancel())
         self.ins = [''] + dev_labels('input')
         self.outs = [''] + dev_labels('output')
         self.v = {}
@@ -2159,7 +2296,7 @@ class SettingsDialog:
         t = self.t_radio
         self._combo(t, 'cat_backend', 'Rig control', [x[1] for x in CAT_CHOICES],
                     _lbl(CAT_CHOICES, self.c['cat_backend']), width=52, cb=self._radio_vis)
-        self._entry(t, 'max_power_w', "Radio's maximum power (W) - for the POWER box", width=6)
+        self._entry(t, 'max_power_w', 'Radio max power (W)', width=6)
         self.f_hl = tk.Frame(t, bg=BG)
         self.f_ex = tk.Frame(t, bg=BG)
         self.f_om = tk.Frame(t, bg=BG)
@@ -2356,10 +2493,6 @@ class SettingsDialog:
                          'is no credential store).', bg=BG, fg=DIM,
                  font=F(-16)).pack(anchor='w', padx=10)
 
-        bf = tk.Frame(w, bg=BG)
-        bf.pack(fill='x', pady=(0, 10))
-        ttk.Button(bf, text='Save', style='Send.TButton', command=self.save).pack(side='right', padx=10)
-        ttk.Button(bf, text='Cancel', command=self.cancel).pack(side='right')
         w.protocol('WM_DELETE_WINDOW', self.cancel)
 
         self._refresh_ports()
@@ -2369,8 +2502,42 @@ class SettingsDialog:
 
     # ---------- widget helpers ----------
     def _tab(self, nb, title):
-        f = tk.Frame(nb, bg=BG)
-        nb.add(f, text=title)
+        """A tab whose contents scroll (mouse wheel or scrollbar) when they don't fit."""
+        outer = tk.Frame(nb, bg=BG)
+        nb.add(outer, text=title)
+        cv = tk.Canvas(outer, bg=BG, highlightthickness=0)
+        sb = ttk.Scrollbar(outer, orient='vertical', command=cv.yview)
+        f = tk.Frame(cv, bg=BG)
+        win = cv.create_window(0, 0, window=f, anchor='nw')
+        cv.configure(yscrollcommand=sb.set)
+        cv.pack(side='left', fill='both', expand=True)
+
+        def fit(_e=None):
+            cv.configure(scrollregion=(0, 0, f.winfo_reqwidth(), f.winfo_reqheight()))
+            cv.itemconfigure(win, width=cv.winfo_width())
+            if f.winfo_reqheight() > cv.winfo_height() + 2:
+                if not sb.winfo_ismapped():
+                    sb.pack(side='right', fill='y', before=cv)
+            elif sb.winfo_ismapped():
+                sb.pack_forget()
+                cv.yview_moveto(0)
+        f.bind('<Configure>', fit)
+        cv.bind('<Configure>', fit)
+
+        def wheel(e):
+            if sb.winfo_ismapped():
+                cv.yview_scroll(-1 if (getattr(e, 'delta', 0) > 0 or e.num == 4) else 1, 'units')
+
+        def on(_e):                     # wheel scrolls this tab only while the mouse is over it
+            for ev in ('<MouseWheel>', '<Button-4>', '<Button-5>'):
+                cv.bind_all(ev, wheel)
+
+        def off(_e):
+            for ev in ('<MouseWheel>', '<Button-4>', '<Button-5>'):
+                cv.unbind_all(ev)
+        outer.bind('<Enter>', on)
+        outer.bind('<Leave>', off)
+        outer.bind('<Destroy>', off)
         return f
 
     def _row(self, parent, label):

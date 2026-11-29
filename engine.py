@@ -548,7 +548,9 @@ class Engine:
             try:
                 self.emit('bandcond', bandcond.fetch())
                 time.sleep(1800)
-            except Exception:
+            except Exception as e:
+                why = str(getattr(e, 'reason', '') or e)[:80] or type(e).__name__
+                self.emit('bandcond', {'error': why})          # show it: grey dots + reason in the tooltip
                 time.sleep(300)
 
     # ---- live CW activity (Reverse Beacon Network) ----
