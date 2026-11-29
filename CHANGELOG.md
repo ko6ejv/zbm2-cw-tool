@@ -1,3 +1,8 @@
+## ZBM2 CW Tool 3.7.6
+
+- **CLEAR CHAT** button in CHAT (under LOG THIS CHAT): empties the chat window and buddy list for a fresh room. Your saved chat logs are kept.
+- Changing band starts a fresh chat room by itself ("Band changed to 20M - new room"). Tuning within a band doesn't.
+
 ## ZBM2 CW Tool 3.7.5
 
 - **Rig Setup SAVE / CANCEL fixed:** they sit on a bar at the bottom of the window and are always on screen (before, long tabs pushed them off the bottom). Bigger buttons, Ctrl+S saves, Esc cancels. Long tabs scroll with the mouse wheel, and the window and its text grow on big screens.
