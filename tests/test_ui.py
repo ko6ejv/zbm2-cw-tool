@@ -688,3 +688,50 @@ def test_expert_mode_splits_my_sidetone_from_theirs(app):
         a.cfg['expert_mode'], a.cfg['call'] = keep
         a._selfsplit = None
     assert not a._errors, a._errors
+
+
+def test_dpad_picks_stations_and_battery_saver(app, monkeypatch):
+    import field
+    a = app
+    a._field_start()
+    rows = [(712.0, 'W6XX', 22, 12, 'CQ DE W6XX', 2), (640.0, 'K1ABC', 25, 9, 'x', 3)]
+    for _ in range(3):
+        a.skim_rows = a._stable_calls(rows)
+    a._draw_callers()
+    a._dpad_station(1)
+    first = a.qso.call
+    a._dpad_station(1)
+    assert first and a.qso.call and a.qso.call != first
+    # arrows are left alone while typing in a box
+    class E:
+        widget = a.ent_sug
+    assert not a._dpad_ok(E()) and a._dpad_ok(E(), updown=True)
+    started = []
+    monkeypatch.setattr(a, 'start_audio', lambda: started.append(1))
+    monkeypatch.setattr(field, 'battery', lambda: (22, False))
+    a.cfg['low_power'] = 'auto'
+    a._apply_power()
+    assert a.eng.low_power and started and 'LOW POWER' in a.lbl_bat.cget('text')
+    monkeypatch.setattr(field, 'battery', lambda: (22, True))         # plugged in
+    a._apply_power()
+    assert not a.eng.low_power and 'LOW POWER' not in a.lbl_bat.cget('text')
+    a._gps_fix(32.77, -117.02, 'test')
+    assert a.cfg['grid'] == 'DM12LS'
+    assert not a._errors, a._errors
+
+
+def test_sdr_is_the_dial_without_cat(app, monkeypatch):
+    a = app
+    class FakeSdr:
+        err = ''
+        freq = 7030000
+        def tune(self, hz):
+            self.freq = hz
+        def stop(self):
+            pass
+    a.eng.sdr = FakeSdr()
+    try:
+        assert a.eng.tune_dial(7040000) == 7040000 and a.eng.sdr.freq == 7040000 and a.eng.freq == 7040000
+    finally:
+        a.eng.sdr = None
+    assert not a._errors, a._errors

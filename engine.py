@@ -86,6 +86,8 @@ class Engine:
         self.emit = emit                     # emit(kind, payload) - called from engine threads
         self._their_wpm = None               # read by the DSP thread from its first block
         self.deep = None
+        self.sdr = None
+        self.low_power = False             # battery saver: no neural decoder, no skimmer, slower spectrum
         self.soft = self.comb = self.tonefinder = None     # set by _new_decoder; DSP thread may look first
         self.audio_q = queue.Queue(maxsize=200)
         self.stream = None
@@ -178,6 +180,7 @@ class Engine:
         e.device = find_dev(c.get('sidetone_out', ''), 'output')
         e.pitch, e.volume, e.wpm = c['earcon_pitch'], c['earcon_vol'], c['earcon_wpm']
         e.enabled, e.speak = c['earcons_on'], c['earcon_speak']
+        e.visual = c.get('visual_cues', True)
         e.startup_only = c.get('earcons_startup_only', True)
 
     # ================= audio =================
@@ -189,6 +192,8 @@ class Engine:
             self.sim.start(self._feed_block)
             self.status('SIMULATOR: practice audio (nothing goes on the air)')
             return
+        if self.cfg.get('rx_source') == 'sdr':
+            return self._start_sdr()
         import sounddevice as sd
         dev = find_dev(self.cfg['audio_in'], 'input')
         try:
@@ -214,6 +219,32 @@ class Engine:
                 err = e
         self.status(f'Audio input failed: {err}  - open Setup Wizard or Rig Setup -> Audio', err=True)
 
+    def _start_sdr(self):
+        """RTL-SDR (uConsole AIO board, or any RTL dongle) as the receiver: no radio audio needed."""
+        import field
+        if not field.rtl_available():
+            self.status('RTL-SDR receiver: rtl_fm not found. Linux: sudo apt install rtl-sdr', err=True)
+            return
+        f = int(self.cfg.get('sdr_freq') or 0) or (self.freq if self.freq else 7_030_000)
+        self.sdr = field.SdrSource(f, self.cfg['tone'], self.cfg.get('sdr_gain', ''), self.cfg.get('sdr_ppm', 0))
+        self.fs = field.SdrSource.FS
+        self._new_decoder(self.fs)
+
+        def sink(x):
+            self._feed_block(x)
+            self.listen.push(x)
+        try:
+            self.sdr.start(sink)
+        except Exception as e:
+            self.sdr = None
+            self.status(f'RTL-SDR receiver failed: {e}', err=True)
+            return
+        if type(self.rig) is RC.NoRig:
+            self.freq, self.mode = f, 'CW'
+        self.status(f'RX: RTL-SDR at {f / 1e6:.4f} MHz (receive only - you transmit with your radio)')
+        if self.cfg.get('listen_on'):
+            self.set_listen(True)
+
     def _new_decoder(self, fs):
         self._their_wpm = None          # set first: the DSP thread may read it while the model loads
         self.deep = None
@@ -236,7 +267,7 @@ class Engine:
         # neural decoder (DeepCW) prints the text when it can run; the soft decoder then only
         # meters their speed. Falls back to the soft decoder if onnxruntime / the model is missing.
         self.deep = None
-        if self.cfg.get('neural_decoder', True):
+        if self.cfg.get('neural_decoder', True) and not self.low_power:
             try:
                 from deepcw import DeepCW, available
                 if available() and fs % 3200 == 0:
@@ -281,6 +312,9 @@ class Engine:
         self.listen.stop()
         if self.sim:
             self.sim.stop()
+        if getattr(self, 'sdr', None):
+            self.sdr.stop()
+            self.sdr = None
         if self.stream:
             try:
                 self.stream.stop()
@@ -353,7 +387,7 @@ class Engine:
             ring[:-n] = ring[n:]
             ring[-n:] = x
             now = time.time()
-            if now - last_spec > 0.15:
+            if now - last_spec > (0.5 if self.low_power else 0.15):
                 last_spec = now
                 spec = np.abs(np.fft.rfft(ring * win))
                 fr = np.fft.rfftfreq(len(ring), 1 / self.fs)
@@ -404,7 +438,7 @@ class Engine:
             self._update_their_wpm(d)
             if txt:
                 self._on_rx(txt)
-            if self.cfg.get('skimmer', True):
+            if self.cfg.get('skimmer', True) and not self.low_power:
                 for ch, s in self.skimmer.process(x):
                     if ch.call:
                         self._buddy(ch.call, ch.snr)
@@ -520,8 +554,11 @@ class Engine:
                         if getattr(self, '_mode_set_for', None) is not rig and self.cfg.get('auto_rig_mode', True):
                             self._mode_set_for = rig            # once per CAT connection (start-up / new rig)
                             self.ensure_mode()
+                elif getattr(self, 'sdr', None) and not self.sdr.err:
+                    self.freq, self.mode = self.sdr.freq, 'CW'
+                    self.rig_ok, self.rig_err = True, ''      # the SDR stands in for the radio's dial
                 else:
-                    self.rig_ok, self.rig_err = False, 'no CAT'
+                    self.rig_ok, self.rig_err = False, (self.sdr.err if getattr(self, 'sdr', None) else 'no CAT')
             except Exception as e:
                 self.rig_ok, self.rig_err = False, str(e)[:120]
                 time.sleep(2)
@@ -614,6 +651,11 @@ class Engine:
         if self.tx.busy.is_set():
             raise RuntimeError('not while transmitting')
         if type(self.rig) is RC.NoRig:
+            if getattr(self, 'sdr', None):                 # no radio: the SDR is what we tune
+                self.sdr.tune(int(hz))
+                self.freq = int(hz)
+                self.cfg['sdr_freq'] = int(hz)
+                return int(hz)
             raise RuntimeError('no CAT connection')
         if not self.rig.set_freq(int(hz)):
             raise RuntimeError(f'radio refused {hz / 1e6:.4f} MHz')
