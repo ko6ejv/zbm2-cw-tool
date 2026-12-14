@@ -555,3 +555,68 @@ def test_chat_half_copied_call_is_the_same_station():
     assert who == 'KJ6BXN' and set(r.buddies) == {'KJ6BXN'}
     seg, who, new = r.feed('CQ DE W6XX K ')                             # a different station stays different
     assert who == 'W6XX' and 'W6XX' in r.buddies
+
+
+def test_selfsplit_finds_my_own_overs():
+    import qso as Q
+    sp = Q.SelfSplit('KO6EJV')
+    out = sp.feed('CQ CQ DE W6XX K KO6EJV DE W6XX TNX FER CALL K ')
+    assert all(not m for _, m in out) and not sp.done                 # all theirs
+    out = sp.feed('W6XX DE KO6EJV UR RST 579 NAME DERIC BK ')
+    mine = ''.join(t for t, m in out if m)
+    assert 'UR RST 579' in mine and 'NAME DERIC' in mine
+    assert sp.done == ['DE KO6EJV UR RST 579 NAME DERIC BK']
+    out = sp.feed('R TU 599 NAME RICHARD 73 SK ')                         # back to theirs
+    assert all(not m for _, m in out)
+    q = Q.QSO('KO6EJV')
+    q.note_sent(sp.done[0])
+    assert q.sent_report
+
+
+def test_mic_profile_sets_expert_and_leaving_clears_it():
+    import app as A
+    c = {}
+    A.apply_profile(c, 'mic')
+    assert c['expert_mode'] and c['mic_mode'] and c['cat_backend'] == 'none'
+    A.apply_profile(c, 'usbrig')
+    assert not c['expert_mode'] and not c['mic_mode']
+
+
+def test_field_grid_nmea_and_sdr_command(tmp_path, monkeypatch):
+    import field
+    assert field.maidenhead(32.77, -117.02) == 'DM12LS'
+    assert field.maidenhead(51.5, -0.12).startswith('IO91')
+    ll = field.parse_nmea('$GNGGA,185245.000,3258.23914,N,11704.08061,W,1,12,0.9,168.5,M,-34.6,M,*7E')
+    assert abs(ll[0] - 32.9707) < 0.001 and abs(ll[1] + 117.068) < 0.001
+    assert field.parse_nmea('$GNGGA,185245.000,,,,,0,0,,,M,,M,*7E') is None
+    assert field.parse_nmea('$GNRMC,185245.000,V,,,,,,,,,,N*00') is None
+    c = field.SdrSource(7_030_000, 700).cmd()
+    assert '-E' in c and 'direct2' in c and str(7_030_000 - 700) in c
+    assert 'direct2' not in field.SdrSource(144_050_000, 700).cmd()
+    # a fake rtl_fm: audio arrives as float blocks, and retuning restarts it
+    fake = tmp_path / 'rtl_fm'
+    fake.write_text('#!/bin/sh\nexec head -c 400000 /dev/zero\n')
+    fake.chmod(0o755)
+    monkeypatch.setenv('PATH', str(tmp_path) + os.pathsep + os.environ['PATH'])
+    assert field.rtl_available()
+    got = []
+    s = field.SdrSource(7_030_000, 700)
+    s.start(got.append)
+    import time as _t
+    _t.sleep(0.5)
+    s.tune(7_040_000)
+    _t.sleep(0.3)
+    s.stop()
+    assert got and got[0].dtype == np.float32 and s.freq == 7_040_000
+
+
+def test_earcons_show_on_screen_even_with_sound_off():
+    from earcons import Earcons
+    seen = []
+    e = Earcons(enabled=False, on_flash=seen.append)
+    e.play('your_turn')
+    e.play('logged')
+    assert seen == ['K  YOUR TURN', 'TU  LOGGED']
+    e.visual = False
+    e.play('sent')
+    assert len(seen) == 2

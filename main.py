@@ -5,7 +5,7 @@ import threading
 import time
 import tkinter as tk
 
-from ui_theme import BG, ACC, FG, F, RES, load_fonts
+from ui_theme import BG, ACC, FG, F, RES, THEME, load_fonts, tint
 
 BOOT = ['ZBM2 CW TOOL', '(C) ZBM2 INDUSTRIES', '',
         'Memory test .......... 640K OK', 'Loading DSP engine ....',
@@ -74,6 +74,8 @@ def main():
     try:
         big = os.path.join(RES, 'logo_big.png')
         logo = tk.PhotoImage(file=big) if os.path.exists(big) else tk.PhotoImage(file=os.path.join(RES, 'logo.png')).zoom(2)
+        if THEME != 'AMBER':
+            tint(logo)
         tk.Label(splash, image=logo, bg=BG).pack(pady=(0, 20))
         splash.logo = logo
     except tk.TclError:

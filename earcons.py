@@ -17,6 +17,10 @@ EARCONS = {
     'qrz': 'QRZ?',
 }
 
+# On-screen word shown with each sound (no speaker / no mic: uConsole, noisy shack, hard of hearing)
+LABELS = {'your_turn': 'YOUR TURN', 'sent': 'SENT', 'logged': 'LOGGED', 'error': 'PROBLEM',
+          'signed_off': 'THEY SIGNED OFF', 'new_station': 'NEW STATION', 'qrz': 'WHO IS CALLING?'}
+
 
 class Earcons:
     def __init__(self, device=None, pitch=800, wpm=22, farnsworth=12, volume=0.25,
@@ -28,17 +32,22 @@ class Earcons:
 
     def play(self, event, text=None, min_gap=3.0):
         """event: key of EARCONS or 'alert' with text=Q-code."""
-        if not self.enabled or (getattr(self, 'startup_only', False) and event != 'startup'):
-            return
         txt = text or EARCONS.get(event)
         if not txt:
+            return
+        visual = getattr(self, 'visual', True) and event != 'startup'
+        sound = self.enabled and not (getattr(self, 'startup_only', False) and event != 'startup')
+        if not (visual or sound):
             return
         now = time.time()
         if now - self._last.get((event, txt), 0) < min_gap:     # don't nag
             return
         self._last[(event, txt)] = now
-        if self.on_flash:
-            self.on_flash(txt)
+        if self.on_flash and visual:                            # every sound also shows on screen
+            word = LABELS.get(event, '')
+            self.on_flash(f'{txt.strip("<>")}  {word}' if word else txt)
+        if not sound:
+            return
         threading.Thread(target=self._play, args=(txt,), daemon=True).start()
 
     def _play(self, txt):

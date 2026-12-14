@@ -39,7 +39,7 @@ esac
 say "1/6  System packages"
 sudo apt-get update -qq
 sudo apt-get install -y -qq git python3 python3-venv python3-tk python3-dev libportaudio2 \
-  libhamlib-utils curl ca-certificates
+  libhamlib-utils curl ca-certificates rtl-sdr
 
 say "2/6  Getting the app"
 if [ -d "$DEST/.git" ]; then

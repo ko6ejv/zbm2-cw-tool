@@ -33,9 +33,12 @@ DEFAULTS = {
     'ptt_lead_ms': 100, 'ptt_tail_ms': 50, 'hamlib_ptt': 'RIG',
     'setup_done': False, 'profile': '', 'seen_version': '',
     'expert_mode': False, 'tour_done': False,
+    'mic_mode': False,                     # no cable: PC mic hears the radio, you key it yourself
+    'mic_offered': False,                  # asked once about mic mode (never nag)
     'auto_rig_mode': True,
     'listen_on': False, 'listen_vol': 70, 'listen_out': '',
     'max_power_w': 100,                     # the radio's full output, for the POWER box   # hear the radio through the PC speakers                 # put the radio in CW (or DATA-U for tone keying) on start, BAND and SPOTS
+    'theme': 'AMBER',                       # screen colour: AMBER GREEN CYAN BLUE PURPLE ORANGE-RED WHITE
     'text_size': 1.0,                      # extra text size on top of window scaling: 1, 1.25, 1.5                  # operator sends with own paddle/keyer; app decodes + logs, never keys
     'tone': 700, 'auto_tone': True, 'spec_span': 600, 'plain_english': True,
     # speed
@@ -44,6 +47,12 @@ DEFAULTS = {
     # earcons (Morse UI sounds)
     'neural_decoder': True, 'neural_width_hz': 250,
     'update_check': True, 'rbn_enable': True, 'bandcond_enable': True,
+    'rx_source': 'audio',                  # audio = sound card / mic; sdr = RTL-SDR (uConsole AIO board)
+    'sdr_freq': 0, 'sdr_gain': '', 'sdr_ppm': 0,
+    'gps_grid': True,                      # Linux: GPS (gpsd or uConsole AIO board) keeps your grid square current
+    'gps_port': '',
+    'low_power': 'auto',                   # auto = on battery below 30%; on; off
+    'visual_cues': True,                   # every sound also flashes a word on screen (no-speaker setups)
     'earcons_on': True, 'earcons_startup_only': True, 'earcon_pitch': 800, 'earcon_vol': 0.25, 'earcon_wpm': 22, 'earcon_speak': False,
     # chat profile (rag-chew quick-fills)
     'chat_rig': '', 'chat_ant': '', 'chat_pwr': '100W', 'chat_age': '', 'chat_lic': '',

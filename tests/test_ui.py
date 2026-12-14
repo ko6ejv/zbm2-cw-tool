@@ -608,3 +608,130 @@ def test_chat_clear_and_new_room_on_band_change(app):
     a.eng.freq = 14031000; a._event('rig', None)              # tuning within the band keeps it
     assert 'Band changed' in t.txt.get('1.0', 'end')
     assert not a._errors, a._errors
+
+
+def test_colour_theme_switches_live_and_back(app):
+    import app as A
+    import morse_strip
+    import ui_theme as T
+    a = app
+    amber = dict(T.THEMES['AMBER'])
+    assert T.THEME == 'AMBER'
+    w = A.SetupWizard(a)
+    a.root.update()
+    try:
+        assert T.set_theme('CYAN', a.root)
+        g = T.THEMES['CYAN']
+        assert A.FG == g['FG'] and A.ACC == g['ACC'] and A.LOW == g['LOW']      # later windows match
+        assert a.txt.cget('fg').lower() == g['RX']                               # open widgets repainted
+        assert morse_strip.MorseStrip.RXC.fget(None) == g['ACC']
+        assert str(a.lbl_freq.cget('fg')).lower() in {v.lower() for v in g.values()}
+        a.single('settings', lambda: A.SettingsDialog(a))
+        a.root.update()
+        assert T.set_theme('AMBER', a.root)
+        assert A.FG == amber['FG'] and a.txt.cget('fg').lower() == amber['RX']
+    finally:
+        T.set_theme('AMBER', a.root)
+        w.close()
+        for t in a.root.winfo_children():
+            if isinstance(t, A.tk.Toplevel):
+                t.destroy()
+    assert not a._errors, a._errors
+
+
+def test_every_theme_has_distinct_roles():
+    import ui_theme as T
+    for n, p in T.THEMES.items():
+        assert set(p) == set(T.ROLES), n
+        vals = [v.lower() for k, v in p.items() if k != 'RX']
+        assert len(set(vals)) == len(vals), n
+        assert p['RX'] == p['FG'] and p['BG'] == '#000000', n
+
+
+def test_mic_mode_offered_once_and_never_while_setting_up_a_radio(app, monkeypatch):
+    import app as A
+    a = app
+    asked = []
+    monkeypatch.setattr(A.messagebox, 'askyesno', lambda *x, **k: asked.append(1) or False)
+    monkeypatch.setattr(A, 'dev_labels', lambda kind: ['Microphone (Realtek) [MME]'])
+    monkeypatch.setattr(a, '_busy_modal', lambda: False)
+    keep = {k: a.cfg.get(k) for k in ('mic_offered', 'cat_backend', 'setup_done', 'expert_mode', 'mic_mode')}
+    try:
+        a.cfg.update(mic_offered=False, cat_backend='hamlib_launch', setup_done=True, expert_mode=False)
+        a._offer_mic_mode()
+        assert not asked                                   # mid-way through setting up a radio: quiet
+        a.cfg['cat_backend'] = 'none'
+        a._offer_mic_mode(); a._offer_mic_mode()
+        assert asked == [1] and a.cfg['mic_offered']        # once, ever
+        a.cfg['mic_offered'] = False
+        monkeypatch.setattr(A, 'dev_labels', lambda kind: ['FTXMic (USB Audio Device) [MME]'])
+        a._offer_mic_mode()
+        assert asked == [1]                                # radio sound card plugged in: quiet
+    finally:
+        a.cfg.update(keep)
+    assert not a._errors, a._errors
+
+
+def test_expert_mode_splits_my_sidetone_from_theirs(app):
+    a = app
+    keep = a.cfg.get('expert_mode'), a.cfg.get('call')
+    try:
+        a.cfg.update(expert_mode=True, call='KO6EJV')
+        a.qso.reset()
+        a._rx_text('KO6EJV DE W6XX UR RST 569 NAME RICHARD K ')
+        assert a.qso.rst_rcvd == '569' and not a.qso.sent_report
+        a._rx_text('W6XX DE KO6EJV UR RST 599 NAME DERIC BK ')
+        assert a.qso.rst_rcvd == '569'                     # my own 599 is not their report
+        assert a.qso.sent_report
+        assert 'NAME DERIC' in a.txt.get(*a.txt.tag_ranges('tx')[-2:])
+    finally:
+        a.cfg['expert_mode'], a.cfg['call'] = keep
+        a._selfsplit = None
+    assert not a._errors, a._errors
+
+
+def test_dpad_picks_stations_and_battery_saver(app, monkeypatch):
+    import field
+    a = app
+    a._field_start()
+    rows = [(712.0, 'W6XX', 22, 12, 'CQ DE W6XX', 2), (640.0, 'K1ABC', 25, 9, 'x', 3)]
+    for _ in range(3):
+        a.skim_rows = a._stable_calls(rows)
+    a._draw_callers()
+    a._dpad_station(1)
+    first = a.qso.call
+    a._dpad_station(1)
+    assert first and a.qso.call and a.qso.call != first
+    # arrows are left alone while typing in a box
+    class E:
+        widget = a.ent_sug
+    assert not a._dpad_ok(E()) and a._dpad_ok(E(), updown=True)
+    started = []
+    monkeypatch.setattr(a, 'start_audio', lambda: started.append(1))
+    monkeypatch.setattr(field, 'battery', lambda: (22, False))
+    a.cfg['low_power'] = 'auto'
+    a._apply_power()
+    assert a.eng.low_power and started and 'LOW POWER' in a.lbl_bat.cget('text')
+    monkeypatch.setattr(field, 'battery', lambda: (22, True))         # plugged in
+    a._apply_power()
+    assert not a.eng.low_power and 'LOW POWER' not in a.lbl_bat.cget('text')
+    a._gps_fix(32.77, -117.02, 'test')
+    assert a.cfg['grid'] == 'DM12LS'
+    assert not a._errors, a._errors
+
+
+def test_sdr_is_the_dial_without_cat(app, monkeypatch):
+    a = app
+    class FakeSdr:
+        err = ''
+        freq = 7030000
+        def tune(self, hz):
+            self.freq = hz
+        def stop(self):
+            pass
+    a.eng.sdr = FakeSdr()
+    try:
+        assert a.eng.tune_dial(7040000) == 7040000 and a.eng.sdr.freq == 7040000 and a.eng.freq == 7040000
+    finally:
+        a.eng.sdr = None
+    assert not a._errors, a._errors

@@ -12,7 +12,7 @@ from collections import deque
 import numpy as np
 
 RADIO_CODEC_HINTS = ('usb audio codec', 'codec', 'digirig', 'signalink', 'rigblaster', 'ftx-1', 'ft-991',
-                     'ic-7300', 'ic-705', 'kx3', 'trusdx')
+                     'ic-7300', 'ic-705', 'kx3', 'trusdx', 'ftx', 'usb audio device')
 
 
 class Monitor:

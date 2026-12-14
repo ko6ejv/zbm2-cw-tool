@@ -23,7 +23,8 @@ from qcodes import define as qdefine
 
 from config import __version__, RES, load_cfg, save_cfg
 from ui_theme import (BG, PANEL, FG, DIM, ACC, RX, TX, UI, F, caps, set_scale, load_fonts, apply_theme,
-                      Tip, HELP)
+                      Tip, HELP, HOVER, LOW, THEMES, set_theme, themed_image)
+import ui_theme
 
 
 PROFILES = {
@@ -52,12 +53,20 @@ PROFILES = {
         cfg=dict(cat_backend='none', key_method='audio', ptt_method='RTS', digirig=True,
                  ptt_lead_ms=350, ptt_tail_ms=150, tx_drive=30, tone=800, auto_tone=True,
                  min_wpm=5, max_wpm=25)),
+    'mic': dict(
+        title='No cable - use this computer\'s microphone',
+        sub='Set the radio near the PC. The app hears the radio through the mic, types out\n'
+            'both sides and logs. YOU send with your own key/paddle (Expert mode).',
+        cfg=dict(cat_backend='none', key_method='rigkeyer', ptt_method='VOX', expert_mode=True, mic_mode=True,
+                 audio_in_hint=['Microphone', 'Mic', 'Headset', 'Webcam'])),
 }
 
 
 def apply_profile(cfg, key):
     p = dict(PROFILES[key]['cfg'])
     cfg['profile'] = key
+    if key != 'mic' and cfg.get('mic_mode'):        # leaving mic mode: back to the app keying the radio
+        cfg['mic_mode'] = cfg['expert_mode'] = False
     hint = p.pop('audio_in_hint', None)
     if p.pop('digirig', False):
         com, snd = RC.find_digirig()
@@ -123,6 +132,8 @@ class App:
         if not self.cfg.get('setup_done'):
             self.root.after(400, lambda: SetupWizard(self))
         self.root.after(1500, self._whats_new_check)
+        self.root.after(6000, self._offer_mic_mode)
+        self.root.after(2000, self._field_start)
 
     # ================= UI =================
     def _build_ui(self):
@@ -169,7 +180,7 @@ class App:
         if C:
             ttk.Style().configure('Big.TLabel', font=F(-30))
         try:
-            self._logo = tk.PhotoImage(file=os.path.join(RES, 'logo_small.png' if C else 'logo.png'))
+            self._logo = themed_image(tk.PhotoImage(file=os.path.join(RES, 'logo_small.png' if C else 'logo.png')))
             tk.Label(hdr, image=self._logo, bg=BG).pack(side='left')
         except tk.TclError:
             pass
@@ -191,6 +202,10 @@ class App:
         b_spots.pack(side='left', padx=(0, 4))
         b_open = ttk.Button(fr0, text='CLEAR FREQ', command=self.find_open_freq)
         b_open.pack(side='left', padx=(0, 8))
+        self.lbl_bat = tk.Label(fr0, text='', bg=BG, fg=FG, font=F(-16))
+        self.lbl_bat.pack(side='left', padx=(0, 6))
+        Tip(self.lbl_bat, 'Battery. LOW POWER = battery saver: the neural decoder and the pileup skimmer '
+                          'pause and the spectrum updates slower. Rig Setup > Sounds & Chat: Low power.')
         Tip(b_open, 'Find a clear spot to call CQ on this band: inside your privileges, away from every '
                     'station the Reverse Beacon Network heard in the last 10 minutes and from the usual '
                     'QRP / club frequencies. It tunes there and puts "QRL?" in NEXT - listen and ask first.')
@@ -226,7 +241,9 @@ class App:
         # manual tuning for remote operators (no VFO knob in reach)
         tb = tk.Frame(fcen, bg=BG)
         tb.place(relx=0.5, rely=1.0, anchor='s')
-        for txt, d in (('-1k', -1000), ('-100', -100), ('-10', -10), ('+10', 10), ('+100', 100), ('+1k', 1000)):
+        steps = (('-1k', -1000), ('-100', -100), ('+100', 100), ('+1k', 1000)) if C else \
+            (('-1k', -1000), ('-100', -100), ('-10', -10), ('+10', 10), ('+100', 100), ('+1k', 1000))
+        for txt, d in steps:
             b = tk.Button(tb, text=txt, command=lambda dd=d: self.tune_by(dd), bg=BG, fg=FG, activebackground=ACC,
                           activeforeground=BG, relief='solid', bd=1, font=F(-16), padx=4, pady=0, cursor='hand2')
             b.pack(side='left', padx=1)
@@ -245,7 +262,7 @@ class App:
         tk.Label(tframe, text=' ZBM2 CW TOOL ', bg=ACC, fg=BG, font=F(-18 if C else -32)).pack(
             anchor='w', pady=(2, 2) if C else (4, 6))
         self.lbl_station = tk.Label(tframe, bg=BG, fg=DIM, font=F(-13 if C else -16), justify='left',
-                                    wraplength=520)
+                                    wraplength=300 if C else 520)
         self.lbl_station.pack(anchor='w')
         self.btn_update = tk.Button(tframe, text='', bg=ACC, fg=BG, activebackground=FG, relief='flat',
                                     font=F(-13 if C else -16), cursor='hand2', command=self._update_click)
@@ -274,51 +291,51 @@ class App:
         self.sim_badge.bind('<Button-1>', lambda e: self.set_sim(not self.v_sim.get()))
         Tip(self.sim_badge, 'SIMULATOR: practice stations answer you through your speakers - nothing goes on the '
                             'air. Works in every tab. Set it up in PRACTICE > Practice QSO.')
-        l_rx = tk.Label(meter, text='THEIR SPEED', bg=PANEL, fg=DIM, font=F(-16))
+        l_rx = tk.Label(meter, text='THEM' if C else 'THEIR SPEED', bg=PANEL, fg=DIM, font=F(-16))
         l_rx.pack(side='left', padx=(10, 4))
         Tip(l_rx, HELP['rx_wpm'])
         self.lbl_rxwpm = tk.Label(meter, text='--', bg=PANEL, fg=RX, font=F(-22 if C else -32), width=4)
         self.lbl_rxwpm.pack(side='left')
-        l_tx = tk.Label(meter, text='YOUR SPEED', bg=PANEL, fg=DIM, font=F(-16))
-        l_tx.pack(side='left', padx=(16, 4))
+        l_tx = tk.Label(meter, text='YOU' if C else 'YOUR SPEED', bg=PANEL, fg=DIM, font=F(-16))
+        l_tx.pack(side='left', padx=(8 if C else 16, 4))
         Tip(l_tx, HELP['tx_wpm'])
         self.lbl_txwpm = tk.Label(meter, text='--', bg=PANEL, fg=TX, font=F(-22 if C else -32), width=4)
         self.lbl_txwpm.pack(side='left')
         self.v_match = tk.BooleanVar(value=self.cfg['match_wpm'])
-        ttk.Checkbutton(meter, text='Match their speed', variable=self.v_match,
-                        command=self._match_toggled).pack(side='left', padx=8)
+        ttk.Checkbutton(meter, text='Match' if C else 'Match their speed', variable=self.v_match,
+                        command=self._match_toggled).pack(side='left', padx=4 if C else 8)
         l_off = tk.Label(meter, text='+/-', bg=PANEL, fg=DIM, font=F(-16))
         l_off.pack(side='left')
         Tip(l_off, HELP['offset'])
         self.v_off = tk.IntVar(value=self.cfg['wpm_offset'])
         tk.Spinbox(meter, from_=-15, to=10, width=4, textvariable=self.v_off, command=self._save_quick,
                    bg=PANEL, fg=FG, buttonbackground=BG, relief='flat').pack(side='left', padx=(2, 8))
-        l_man = tk.Label(meter, text='fixed WPM', bg=PANEL, fg=DIM, font=F(-16))
+        l_man = tk.Label(meter, text='WPM' if C else 'fixed WPM', bg=PANEL, fg=DIM, font=F(-16))
         l_man.pack(side='left')
         Tip(l_man, HELP['manual'])
         self.v_manual = tk.IntVar(value=self.cfg['manual_wpm'])
         self.sp_manual = tk.Spinbox(meter, from_=5, to=50, width=4, textvariable=self.v_manual,
                                     command=self._manual_wpm_set, bg=PANEL, fg=FG, buttonbackground=BG,
                                     relief='flat', disabledbackground=BG, disabledforeground=DIM)
-        self.sp_manual.pack(side='left', padx=(2, 12))
+        self.sp_manual.pack(side='left', padx=(2, 4 if C else 12))
         for ev in ('<Return>', '<FocusOut>', '<KeyRelease>'):
             self.sp_manual.bind(ev, lambda e: self._manual_wpm_set(typed=True))
 
         # TURBO: computer-to-computer contacts can go faster than "match their speed"
         self.v_turbo = tk.BooleanVar(value=self.cfg.get('turbo', False))
         tb = ttk.Checkbutton(meter, text='TURBO', variable=self.v_turbo, command=self._save_quick)
-        tb.pack(side='left', padx=(12, 2))
+        tb.pack(side='left', padx=(4 if C else 12, 2))
         Tip(tb, 'For program-to-program contacts: send at the TURBO speed instead of matching theirs. '
                 'We suggest it when their timing looks machine-perfect (QRQ = "send faster").')
         self.v_turbo_wpm = tk.IntVar(value=self.cfg.get('turbo_wpm', 35))
         tk.Spinbox(meter, from_=20, to=60, width=3, textvariable=self.v_turbo_wpm, command=self._save_quick,
                    bg=PANEL, fg=FG, buttonbackground=BG, relief='flat').pack(side='left')
-        self.snr_canvas = tk.Canvas(meter, width=120, height=18, bg=BG, highlightthickness=0)
-        self.snr_canvas.pack(side='left', padx=10)
+        self.snr_canvas = tk.Canvas(meter, width=60 if C else 120, height=18, bg=BG, highlightthickness=0)
+        self.snr_canvas.pack(side='left', padx=4 if C else 10)
         Tip(self.snr_canvas, HELP['snr'])
-        self.lbl_snr = tk.Label(meter, text='', bg=PANEL, fg=DIM, width=11)
+        self.lbl_snr = tk.Label(meter, text='', bg=PANEL, fg=DIM, width=7 if C else 11)
         self.lbl_snr.pack(side='left')
-        self.lbl_conf = tk.Label(meter, text='COPY: --', bg=PANEL, fg=DIM, font=F(-16), width=12)
+        self.lbl_conf = tk.Label(meter, text='COPY: --', bg=PANEL, fg=DIM, font=F(-16), width=10 if C else 12)
         self.lbl_conf.pack(side='left', padx=(6, 0))
         Tip(self.lbl_conf, 'How well we are copying them: GOOD / SHAKY / LOST. Based on signal-to-noise '
                            'and how many characters we could not read.')
@@ -327,18 +344,18 @@ class App:
                                  width=4, textvariable=self.v_pwr, command=self._power_changed, bg=PANEL, fg=FG,
                                  buttonbackground=BG, relief='flat', font=F(-20), state='disabled')
         self.sp_pwr.bind('<Return>', lambda e: self._power_changed())
-        l_pw = tk.Label(meter, text='POWER', bg=PANEL, fg=DIM, font=F(-16))
+        l_pw = tk.Label(meter, text='PWR' if C else 'POWER', bg=PANEL, fg=DIM, font=F(-16))
         on = bool(self.cfg.get('listen_on'))
         self.btn_mute = tk.Button(meter, text='ON' if on else 'MUTED', bg=RX if on else TX, fg=BG,
                                   activebackground=ACC, relief='flat', bd=0, font=F(-16), cursor='hand2',
                                   command=self.toggle_mute, padx=8)
         self.btn_mute.pack(side='right', padx=(4, 10))
-        self.sc_af = ttk.Scale(meter, from_=0, to=100, orient='horizontal', length=110,
+        self.sc_af = ttk.Scale(meter, from_=0, to=100, orient='horizontal', length=70 if C else 110,
                                command=lambda _v: self._listen_moved())
         self._listen_quiet = True                    # setting the slider must not switch listening on
         self.sc_af.set(self.cfg.get('listen_vol', 70))
         self.sc_af.pack(side='right')
-        l_af = tk.Label(meter, text='HEAR RADIO', bg=PANEL, fg=DIM, font=F(-16))
+        l_af = tk.Label(meter, text='HEAR' if C else 'HEAR RADIO', bg=PANEL, fg=DIM, font=F(-16))
         l_af.pack(side='right', padx=(10, 4))
         tk.Label(meter, text='W', bg=PANEL, fg=DIM, font=F(-16)).pack(side='right', padx=(2, 6))
         self.sp_pwr.pack(side='right')
@@ -408,7 +425,7 @@ class App:
         sg.bind('<FocusOut>', lambda e: self._rxgain_changed())
         Tip(sg, 'Software RX boost in dB, for radios whose USB audio is too quiet. '
                 'Raise it until the RX level reads about -20 dB. Too much shows CLIP!')
-        self.flash = tk.Label(specf, text='', bg=ACC, fg=BG, font=F(-48), padx=14)
+        self.flash = tk.Label(specf, text='', bg=ACC, fg=BG, font=F(-32), padx=14)
         self.morse = MorseStrip(self.root, self.spec, C)
         self.morse.place()
         # DOS alert banner (hidden until something happens)
@@ -618,7 +635,8 @@ class App:
             ptt = f"{pm} {c.get('ptt_port') or c.get('cat_port') or '?'}"
         else:
             ptt = pm
-        tx = 'EXPERT - you key with your paddle' if c.get('expert_mode') else f'key: {key} | PTT: {ptt}'
+        tx = ('MIC MODE - PC mic listens, you key' if c.get('mic_mode') else 'EXPERT - you key with your paddle') \
+            if c.get('expert_mode') else f'key: {key} | PTT: {ptt}'
         self.lbl_station.config(text=f"{c['call'] or 'NO CALL'} ({c['license_class']}) | {c['grid']} | {c['rig_model_name']} | "
                                      f"CAT: {cat} | {tx}")
 
@@ -1006,6 +1024,138 @@ class App:
                                'Green = good, yellow = fair, red = poor.')
 
     # ---- updates ----
+    # ---------- field / handheld (uConsole, laptops) ----------
+    def _field_start(self):
+        import field
+        self._field = field
+        self._field_tick()
+        if self.cfg.get('gps_grid', True):
+            self._gps = field.GPS(lambda la, lo, src: self.root.after(0, self._gps_fix, la, lo, src),
+                                  self.cfg.get('gps_port', ''))
+            self._gps.start()
+        self._pad = field.Pad(lambda n: self.root.after(0, self._pad_button, n))
+        if self._pad.start():
+            self.set_status('Gamepad buttons on: A = send (F1)  B = STOP  X = log  Y = next tab')
+        for k, fn in (('<Left>', lambda: self._dpad_tune(-100)), ('<Right>', lambda: self._dpad_tune(100)),
+                      ('<Shift-Left>', lambda: self._dpad_tune(-1000)), ('<Shift-Right>', lambda: self._dpad_tune(1000)),
+                      ('<Up>', lambda: self._dpad_station(-1)), ('<Down>', lambda: self._dpad_station(1))):
+            self.root.bind(k, lambda e, f=fn, ud=k in ('<Up>', '<Down>'): f() if self._dpad_ok(e, ud) else None,
+                           add='+')
+        self.spec.bind('<Button-1>', lambda e: self.root.focus_set(), add='+')
+
+    def _dpad_ok(self, e, updown=False):
+        """D-pad / arrow keys drive the radio unless that key already means something where you are
+        (left/right moves the cursor in a text box; up/down scrolls lists)."""
+        w = e.widget
+        busy = (tk.Text, tk.Spinbox, ttk.Combobox, ttk.Spinbox, ttk.Treeview, tk.Listbox, ttk.Notebook)
+        if not updown:
+            busy += (tk.Entry, ttk.Entry)
+        return not isinstance(w, busy)
+
+    def _dpad_tune(self, d):
+        try:
+            self.tune_by(d)
+        except Exception:
+            pass
+
+    def _dpad_station(self, step):
+        rows = [r for r in self.skim_rows if r[1]][:6]
+        if not rows:
+            self.set_status('Up/Down picks a station from ON FREQ - nobody decoded yet')
+            return
+        calls = [r[1] for r in rows]
+        i = calls.index(self.qso.call) + step if self.qso.call in calls else (0 if step > 0 else len(rows) - 1)
+        f, call = rows[i % len(rows)][0], rows[i % len(rows)][1]
+        self.work_station(call, f)
+
+    def _pad_button(self, n):
+        act = {0: 'send', 1: 'stop', 2: 'log', 3: 'tab'}.get(n)
+        if act == 'send':
+            self._f1()
+        elif act == 'stop':
+            self.stop_tx()
+        elif act == 'log':
+            self.log_qso()
+        elif act == 'tab':
+            try:
+                nb = self.nb
+                nb.select((nb.index('current') + 1) % nb.index('end'))
+            except Exception:
+                pass
+        else:
+            self.set_status(f'Gamepad button {n}: not used')
+
+    def _gps_fix(self, lat, lon, src):
+        g = self._field.maidenhead(lat, lon)
+        self._gps_grid = g
+        cur = (self.cfg.get('grid') or '').upper()
+        if not self.cfg.get('gps_grid', True) or cur[:6] == g or (len(cur) == 4 and cur == g[:4]
+                                                                 and getattr(self, '_gps_told', False)):
+            return
+        self.cfg['grid'] = g
+        try:
+            save_cfg(self.cfg)
+        except Exception:
+            pass
+        self._gps_told = True
+        self._refresh_station()
+        self.sysmsg(f'GPS: your grid square is now {g}')
+
+    def _field_tick(self):
+        self._apply_power()
+        self.root.after(60000, self._field_tick)
+
+    def _apply_power(self):
+        if not hasattr(self, '_field'):
+            return
+        b = self._field.battery()
+        lp = self.cfg.get('low_power', 'auto')
+        want = lp == 'on' or (lp == 'auto' and b is not None and not b[1] and b[0] <= 30)
+        if b is None:
+            self.lbl_bat.config(text='LOW POWER' if want else '')
+        else:
+            pct, chg = b
+            self.lbl_bat.config(text=f'BAT {pct}%{"+" if chg else ""}{"  LOW POWER" if want else ""}',
+                                fg=TX if pct <= 20 and not chg else ACC if want else FG)
+        if want != self.eng.low_power:
+            self.eng.low_power = want
+            self.start_audio()                              # rebuild decoders without / with the neural one
+            self.set_status('Battery saver ON: neural decoder and skimmer paused, slower spectrum' if want
+                            else 'Battery saver off: full decoding back on')
+
+    def _offer_mic_mode(self):
+        """Asked ONCE ever: set up, no radio link configured and no radio sound card plugged in.
+        Anyone mid-way through setting up a radio (CAT chosen) is never asked."""
+        c = self.cfg
+        if c.get('mic_offered') or c.get('mic_mode') or c.get('expert_mode') or not c.get('setup_done') \
+                or c.get('cat_backend', 'none') != 'none' or c.get('profile') == 'digirig_ht' or self._busy_modal():
+            return
+        try:
+            from monitor import RADIO_CODEC_HINTS
+            if any(h in d.lower() for d in dev_labels('input') for h in RADIO_CODEC_HINTS):
+                return                                  # a radio sound card is plugged in
+        except Exception:
+            return
+        c['mic_offered'] = True
+        try:
+            save_cfg(c)
+        except Exception:
+            pass
+        if messagebox.askyesno(
+                'No radio cable found',
+                'No radio is connected to this computer.\n\nWant to use the computer\'s MICROPHONE instead? '
+                'Set the radio next to the PC: the app types out what it hears and logs your contacts. '
+                'You send with your own key or paddle.\n\n(Asked once only. Change it any time in the '
+                'Setup Wizard.)', parent=self.root):
+            apply_profile(c, 'mic')
+            save_cfg(c)
+            self._apply_tx_backend()
+            self.start_audio()
+            self._refresh_station()
+
+    def _busy_modal(self):
+        return any(isinstance(w, tk.Toplevel) and w.winfo_viewable() for w in self.root.winfo_children())
+
     def _whats_new_check(self):
         """First start after an update: show what changed since the last version this user ran."""
         seen = self.cfg.get('seen_version', '')
@@ -1455,7 +1605,7 @@ class App:
         self.flash.lift()
         if getattr(self, '_flash_job', None):
             self.root.after_cancel(self._flash_job)
-        self._flash_job = self.root.after(1600, self.flash.place_forget)
+        self._flash_job = self.root.after(2500, self.flash.place_forget)
 
     # ---- end of their over (central) ----
     def log_external(self, *args, **kw):
@@ -1530,6 +1680,27 @@ class App:
         self.root.after(30, self._poll)
 
     def _rx_text(self, val):
+        if self.cfg.get('expert_mode'):              # we also hear YOUR keying: split it out by "DE MYCALL"
+            sp = getattr(self, '_selfsplit', None)
+            my = (self.cfg.get('call') or '').upper()
+            if sp is None or sp.my != my:
+                sp = self._selfsplit = Q.SelfSplit(my)
+            for txt, mine in sp.feed(val):
+                if mine:
+                    self.txt.insert('end', txt, 'tx')
+                    self.txt.see('end')
+                else:
+                    self._rx_their(txt)
+            while sp.done:
+                over = sp.done.pop(0)
+                self.qso.note_sent(over)
+                self.eng.gt_tx_text = over
+                self._push_fields()
+                self._refresh_suggestion(force=True)
+            return
+        self._rx_their(val)
+
+    def _rx_their(self, val):
         self.last_rx = (getattr(self, 'last_rx', '') + val)[-200:]
         self._eng_rx(val)
         self.txt.insert('end', val)
@@ -1549,6 +1720,9 @@ class App:
             t.on_rx(val, snr)
 
     def _tx_chars(self, val):
+        if not getattr(self, '_on_air', False):          # no speaker needed to know you're transmitting
+            self._on_air = True
+            self.status.config(text=' ON AIR - TRANSMITTING   (Esc = STOP)', bg=TX, fg=BG)
         self.txt.insert('end', val, 'tx')
         self.txt.see('end')
         t = self.tabs.get(self.tx_owner)
@@ -1563,7 +1737,7 @@ class App:
             if not hasattr(self, '_snr_bar'):
                 self._snr_bar = self.snr_canvas.create_rectangle(0, 0, 0, 18, width=0)
             self.snr_canvas.coords(self._snr_bar, 0, 0, w, 18)
-            self.snr_canvas.itemconfigure(self._snr_bar, fill=RX if key else '#5a3a00')
+            self.snr_canvas.itemconfigure(self._snr_bar, fill=RX if key else LOW)
             self.lbl_snr.config(text='S/N  --' if snr is None else f'S/N {snr:+.0f} dB')
             self.lbl_rxwpm.config(text=f'{wpm:.0f}' if locked else '--')
             self.lbl_txwpm.config(text=str(self.tx_wpm()))
@@ -1585,7 +1759,8 @@ class App:
             if self.rig_ok and not getattr(self, '_tune_target', 0):
                 f = self.freq
                 self.lbl_freq.config(text=f'{f // 1000000}.{(f // 1000) % 1000:03d}.{(f % 1000) // 10:02d}')
-                self.lbl_rig.config(text=f'{self.mode}  {Q.band_for(f)} | {self.rig.name}  [OK]')
+                self.lbl_rig.config(text=f'{self.mode}  {Q.band_for(f)} | '
+                                        f'{"RTL-SDR" if self.eng.sdr and type(self.rig).__name__ == "NoRig" else self.rig.name}  [OK]')
                 b = Q.band_for(f)
                 if b and getattr(self, '_last_band', None) not in (None, b) and 'chat' in self.tabs:
                     self.tabs['chat'].clear(f'Band changed to {b} - new room.')
@@ -1672,6 +1847,9 @@ class App:
                 if val:
                     self._eng_line(PL.translate(val, self.cfg['call']), 'me')
         elif kind == 'txdone':
+            if getattr(self, '_on_air', False):
+                self._on_air = False
+                self.set_status('Sent - listening')
             self.morse.tx_done()
             self.txt.insert('end', '\n')
             t = self.tabs.get(self.tx_owner)
@@ -1733,7 +1911,7 @@ class App:
         # level bar
         wl = 60                                  # horizontal level bar
         frac = min(1, max(0, (rms + 70) / 70))
-        col = '#5a3a00' if rms < -45 else RX if pk < -3 else TX
+        col = LOW if rms < -45 else RX if pk < -3 else TX
         if not hasattr(self, '_lv_bar'):
             self._lv_bar = self.lvl.create_rectangle(0, 0, 0, 10, fill=col, width=0)
             for lv_db in (-40, -10):
@@ -2295,6 +2473,7 @@ class SettingsDialog:
         self._entry(t, 'name', 'Name (sent)')
         self._entry(t, 'qth', 'QTH (sent)')
         self._combo(t, 'license_class', 'License class', Q.LICENSE_CLASSES, self.c['license_class'])
+        theme_picker(t, self.app).pack(anchor='w', pady=(14, 4))
 
         # ---- radio / CAT ----
         t = self.t_radio
@@ -2404,6 +2583,10 @@ class SettingsDialog:
 
         # ---- audio ----
         t = self.t_audio
+        self._combo(t, 'rx_source', 'Receive from', ['Sound card / microphone', 'RTL-SDR (no radio audio)'],
+                    'RTL-SDR (no radio audio)' if self.c.get('rx_source') == 'sdr' else 'Sound card / microphone',
+                    width=30)
+        self._entry(t, 'sdr_gain', 'RTL-SDR gain (dB, blank = auto)', width=6)
         self._combo(t, 'audio_in', 'RX: sound card from radio', self.ins, self.c['audio_in'], width=50)
         self._combo(t, 'audio_in_ch', 'RX channel', ['Left/Mono', 'Right'], self.c['audio_in_ch'])
         self._combo(t, 'audio_out', 'TX: sound card to radio', self.outs, self.c['audio_out'], width=50)
@@ -2440,6 +2623,9 @@ class SettingsDialog:
 
         # ---- sounds & chat ----
         t = self.t_snd
+        self._combo(t, 'low_power', 'Battery saver', ['auto', 'on', 'off'], self.c.get('low_power', 'auto'), width=6)
+        self._check(t, 'gps_grid', 'GPS keeps my grid square up to date (Linux: gpsd or uConsole AIO board)')
+        self._check(t, 'visual_cues', 'Show every sound as a word on screen too (YOUR TURN, SENT, LOGGED...)')
         self._check(t, 'earcons_on', 'Morse earcons (UI sounds are real CW)')
         self._check(t, 'earcons_startup_only', 'Only the ZBM2 startup sound')
         self._check(t, 'bandcond_enable', 'HF band conditions (hamqsl.com, every 30 min)')
@@ -2745,9 +2931,13 @@ class SettingsDialog:
         c['min_wpm'], c['max_wpm'] = int(g('min_wpm')), int(g('max_wpm'))
         c['gt_enable'] = bool(g('gt_enable'))
         c['gt_port'] = int(g('gt_port'))
-        for k in ('expert_mode', 'auto_rig_mode', 'bandcond_enable', 'rbn_enable', 'update_check', 'earcons_on', 'earcons_startup_only', 'earcon_speak', 'rec_autosave', 'auto_lookup', 'auto_qrz_upload', 'auto_wrl_upload',
+        for k in ('expert_mode', 'visual_cues', 'auto_rig_mode', 'bandcond_enable', 'rbn_enable', 'update_check', 'earcons_on', 'earcons_startup_only', 'earcon_speak', 'rec_autosave', 'auto_lookup', 'auto_qrz_upload', 'auto_wrl_upload',
                   'auto_lotw_upload'):
             c[k] = bool(g(k))
+        c['rx_source'] = 'sdr' if g('rx_source').startswith('RTL') else 'audio'
+        c['sdr_gain'] = str(g('sdr_gain')).strip()
+        c['low_power'] = g('low_power')
+        c['gps_grid'] = bool(g('gps_grid'))
         c['earcon_pitch'], c['earcon_wpm'] = int(g('earcon_pitch')), int(g('earcon_wpm'))
         c['earcon_vol'] = float(g('earcon_vol'))
         c['rec_seconds'] = max(30, int(g('rec_seconds')))
@@ -2764,6 +2954,7 @@ class SettingsDialog:
     def _tune(self):
         c = self._collect()
         c['emergency'] = self.app.cfg.get('emergency', False)   # this dialog doesn't own it
+        c['theme'] = ui_theme.THEME
         self.app.cfg.update(c)
         self.app._apply_tx_backend()
         if self.app.tx.busy.is_set() or not self.app.eng.check_tx()[0]:
@@ -2801,9 +2992,11 @@ class SettingsDialog:
             messagebox.showerror('Rig Setup', f'Bad value: {e}', parent=self.w)
             return
         a = self.app
+        new['theme'] = ui_theme.THEME                  # picked live; this dialog's copy may be older
         a.cfg.update(new)
         save_cfg(a.cfg)
         a._apply_tx_backend()
+        a._apply_power()
         a._refresh_station()
         a.start_audio()
         a.rec.set_rate(a.fs, new['rec_seconds'])
@@ -2930,6 +3123,41 @@ class WhatsNewWindow:
         w.focus_set()
 
 
+def theme_picker(parent, app, label='SCREEN COLOUR:'):
+    """A row of big buttons, each drawn in its own colour. Click = whole app repaints at once (saved)."""
+    box = tk.Frame(parent, bg=BG)
+    tk.Label(box, text=label + '  (click one - changes right away, change it any time in Rig Setup)',
+             bg=BG, fg=FG, font=F(-16)).pack(anchor='w')
+    row = tk.Frame(box, bg=BG)
+    row.pack(anchor='w', pady=(4, 0))
+    btns = {}
+
+    def paint():
+        for n, b in btns.items():
+            t = THEMES[n]
+            on = n == ui_theme.THEME
+            b.config(bg=t['ACC'] if on else '#000000', fg='#000000' if on else t['FG'],
+                     activebackground=t['ACC'], activeforeground='#000000',
+                     highlightbackground=t['ACC'], highlightcolor=t['ACC'],
+                     text=(' > ' + n + ' < ') if on else n)
+
+    def pick(n):
+        if set_theme(n, app.root):
+            app.cfg['theme'] = n
+            try:
+                save_cfg(app.cfg)
+            except Exception:
+                pass
+        paint()
+    for n in THEMES:
+        b = btns[n] = tk.Button(row, font=F(-16), relief='flat', bd=0, highlightthickness=2,
+                                padx=8, pady=4, cursor='hand2', command=lambda n=n: pick(n))
+        b.pack(side='left', padx=3)
+        b._zb_fixed = True
+    paint()
+    return box
+
+
 class SetupWizard:
     """Plain-English first-run setup for brand-new CW operators."""
     STEPS = ['You', 'Your gear', 'Connect', 'Listen test', 'Transmit test', 'Extras', 'Done']
@@ -2972,8 +3200,8 @@ class SetupWizard:
         tk.Label(self.body, text=f' {t.upper()} ', bg=ACC, fg=BG, font=F(-16), wraplength=760,
                  justify='left').pack(anchor='w', pady=(0, 10))
 
-    def p(self, t, fg=DIM, size=10):
-        tk.Label(self.body, text=t, bg=BG, fg=fg, font=F(-16), justify='left',
+    def p(self, t, fg=None, size=10):
+        tk.Label(self.body, text=t, bg=BG, fg=fg or DIM, font=F(-16), justify='left',
                  wraplength=700).pack(anchor='w', pady=(2, 6))
 
     def field(self, key, label, hint='', width=20, values=None):
@@ -3054,6 +3282,7 @@ class SetupWizard:
 
     def _apply_live(self):
         a = self.app
+        self.c['theme'] = ui_theme.THEME
         a.cfg.update(self.c)
         a._apply_tx_backend()
         a.start_audio()
@@ -3072,6 +3301,7 @@ class SetupWizard:
     # ---------- step 0: you ----------
     def step0(self):
         self.h1('Welcome! Let\'s get you on CW.')
+        theme_picker(self.body, self.app).pack(anchor='w', pady=(0, 8))
         self.p('This program listens to your radio, turns the beeps into letters, and writes your next '
                'reply for you. You press F1 and it sends it - at the same speed the other person is using. '
                'First, a few things about you. These go out in your messages.', FG, 11)
@@ -3160,6 +3390,8 @@ class SetupWizard:
         import radios as RAD
         import hamlibupd
         prof = self.c.get('profile')
+        if prof == 'mic':
+            return self._step2_mic()
         self.h1('Plug everything in')
         rad = RAD.RADIOS.get(self.c.get('radio') or '')
         if rad:
@@ -3241,7 +3473,21 @@ class SetupWizard:
                'Windows Sound settings to short names like FTXmic / FTXspk so they\'re easy to spot.')
         ttk.Button(self.body, text='Refresh', command=lambda: (self._sync(), self.show())).pack(anchor='w')
 
+    def _step2_mic(self):
+        self.h1('No cable: listen through the microphone')
+        self.p('1.  Put the radio\'s speaker near this computer\'s microphone (a foot away is plenty).\n'
+               '2.  Turn the radio up to a normal listening level. Use a narrow CW filter if it has one.\n'
+               '3.  Turn the radio\'s SIDETONE on, so the app hears what YOU send as well.\n'
+               '4.  Send with your own key or paddle. The app types out both sides, fills in their '
+               'name / report / QTH, and logs the contact. It never transmits.', FG, 11)
+        self.field('audio_in', 'Microphone', 'blank = default mic', 36, [''] + dev_labels('input'))
+        self.p('Your own sending is spotted by "DE ' + (self.c.get('call') or 'YOURCALL') + '": everything '
+               'from there to your K / KN / BK shows in red as YOUR over. Got a cable later? Run the wizard '
+               'again and pick your radio.', DIM)
+
     def check2(self):
+        if self.c.get('profile') == 'mic':
+            return None                              # blank mic = system default
         if hasattr(self, 'v_model') and self.v_model.get():
             m = re.search(r'#(\d+)\)', self.v_model.get())
             if m:
@@ -3291,13 +3537,13 @@ class SetupWizard:
         rms, pk = getattr(self.app, 'last_level', (-90, -90))
         frac = min(1, max(0, (rms + 70) / 70))
         ok = -45 <= rms and pk < -1
-        col = TX if pk >= -1 else RX if ok else '#5a3a00'
+        col = TX if pk >= -1 else RX if ok else LOW
         self.cv.delete('all')
         x1, x2 = (25 / 70) * 600, (60 / 70) * 600
-        self.cv.create_rectangle(x1, 0, x2, 26, fill='#2a1a00', width=0)
+        self.cv.create_rectangle(x1, 0, x2, 26, fill=HOVER, width=0)
         self.cv.create_rectangle(0, 4, frac * 600, 22, fill=col, width=0)
         self.lbl_l.config(text='CLIP - turn it DOWN' if pk >= -1 else 'Good level [OK]' if ok
-                          else 'Too low - turn it UP (or nothing connected?)', fg=col if col != '#5a3a00' else FG)
+                          else 'Too low - turn it UP (or nothing connected?)', fg=col if col != LOW else FG)
         self.lbl_rx.config(text=getattr(self.app, 'last_rx', '')[-120:])
         d = self.app.decoder
         if d and d.locked:
@@ -3306,6 +3552,11 @@ class SetupWizard:
 
     # ---------- step 4: transmit ----------
     def step4(self):
+        if self.c.get('expert_mode'):
+            self.h1('Transmit test - not needed')
+            self.p('You send with your own key or paddle, so the app never keys the radio. '
+                   'Nothing to test here: press NEXT.', FG, 11)
+            return
         self.h1('Transmit test')
         km = self.c['key_method']
         self.p('This makes your radio transmit. Before you press anything:', FG, 11)
@@ -3420,6 +3671,7 @@ class SetupWizard:
     def finish(self):
         self.c['setup_done'] = True
         self.c['emergency'] = self.app.cfg.get('emergency', False)
+        self.c['theme'] = ui_theme.THEME
         self.app.cfg.update(self.c)
         save_cfg(self.app.cfg)
         self.app._apply_tx_backend()

@@ -141,6 +141,50 @@ def rst_from_snr(snr_db):
     return f'5{s}9'
 
 
+# ---------------- your own sending, heard back (Expert / mic mode) ----------------
+class SelfSplit:
+    """In Expert mode the decoder hears YOUR keying too (sidetone / mic). CW says who is sending:
+    'DE <call>'. From 'DE MYCALL' to the end-of-over (K, KN, BK, SK, AR) the text is yours."""
+    END = {'K', 'KN', 'BK', 'SK', 'AR', '<SK>', '<KN>', '<AR>', '<BK>', 'EE'}
+
+    def __init__(self, my_call):
+        self.my = my_call.upper()
+        self.mine = False
+        self.word = ''
+        self.prev = ''
+        self.over = ''
+        self.done = []               # finished overs of yours, for note_sent()
+
+    def feed(self, s):
+        """-> [(text, is_mine), ...] in order."""
+        out = []
+
+        def put(c):
+            if out and out[-1][1] == self.mine:
+                out[-1] = (out[-1][0] + c, self.mine)
+            else:
+                out.append((c, self.mine))
+            if self.mine:
+                self.over += c
+        for c in s:
+            if not c.isspace():
+                self.word += c.upper()
+                put(c)
+                continue
+            w, self.word = self.word, ''
+            put(c)
+            if not w:
+                continue
+            if self.my and (w == 'DE' + self.my or (self.prev == 'DE' and w == self.my)) and not self.mine:
+                self.mine = True
+                self.over = 'DE ' + self.my + ' '
+            elif self.mine and w in self.END:
+                self.done.append(' '.join(self.over.split()))
+                self.mine, self.over = False, ''
+            self.prev = w
+        return out
+
+
 # ---------------- QSO state ----------------
 class QSO:
     def __init__(self, my_call):

@@ -1,4 +1,4 @@
-"""Live dits and dahs drawn on the spectrum, with letters above (orange RX, red TX)."""
+"""Live dits and dahs drawn on the spectrum, with letters above (accent RX, red TX)."""
 from morse import code_for
 from ui_theme import F
 
@@ -7,7 +7,8 @@ class MorseStrip:
     """Live dits and dahs drawn right on the spectrum (top right, no box), with each letter above its
     elements: orange = receiving, red = we're sending. RX comes from the decoder element by element;
     TX is played out at our sending speed."""
-    RXC, TXC = '#ff8c00', '#ff3c00'
+    RXC = property(lambda self: __import__('ui_theme').ACC)     # follow the colour theme
+    TXC = property(lambda self: __import__('ui_theme').TX)
 
     def rescale(self):
         k = __import__('ui_theme').SCALE
