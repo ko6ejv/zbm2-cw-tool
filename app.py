@@ -1720,6 +1720,9 @@ class App:
             t.on_rx(val, snr)
 
     def _tx_chars(self, val):
+        if not getattr(self, '_on_air', False):          # no speaker needed to know you're transmitting
+            self._on_air = True
+            self.status.config(text=' ON AIR - TRANSMITTING   (Esc = STOP)', bg=TX, fg=BG)
         self.txt.insert('end', val, 'tx')
         self.txt.see('end')
         t = self.tabs.get(self.tx_owner)
@@ -1844,6 +1847,9 @@ class App:
                 if val:
                     self._eng_line(PL.translate(val, self.cfg['call']), 'me')
         elif kind == 'txdone':
+            if getattr(self, '_on_air', False):
+                self._on_air = False
+                self.set_status('Sent - listening')
             self.morse.tx_done()
             self.txt.insert('end', '\n')
             t = self.tabs.get(self.tx_owner)
