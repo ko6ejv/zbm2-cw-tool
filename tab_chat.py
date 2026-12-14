@@ -9,7 +9,7 @@ import plain as PL
 import qso as Q
 from chat import TECH_SPOTS, quick_fills
 from endings import Ender
-from ui_theme import BG, PANEL, FG, DIM, ACC, RX, TX, F, caps, Tip
+from ui_theme import BG, PANEL, FG, DIM, ACC, RX, TX, F, caps, Tip, HOVER
 
 
 class ChatTab:
@@ -30,7 +30,7 @@ class ChatTab:
         self.lbl_members = tk.Label(bar, text='', bg=PANEL, fg=DIM, font=F(-16), padx=8)
         self.lbl_members.pack(side='left')
         self.mb = tk.Menubutton(bar, text='WHERE DO I GO?', bg=BG, fg=FG, font=F(-16), relief='solid',
-                                bd=2, activebackground='#2a1a00', activeforeground=FG)
+                                bd=2, activebackground=HOVER, activeforeground=FG)
         menu = tk.Menu(self.mb, tearoff=0, bg=BG, fg=FG, font=F(-16), activebackground=ACC,
                        activeforeground=BG)
         for lbl, hz, why in TECH_SPOTS:

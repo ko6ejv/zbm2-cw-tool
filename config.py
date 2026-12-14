@@ -36,6 +36,7 @@ DEFAULTS = {
     'auto_rig_mode': True,
     'listen_on': False, 'listen_vol': 70, 'listen_out': '',
     'max_power_w': 100,                     # the radio's full output, for the POWER box   # hear the radio through the PC speakers                 # put the radio in CW (or DATA-U for tone keying) on start, BAND and SPOTS
+    'theme': 'AMBER',                       # screen colour: AMBER GREEN CYAN BLUE PURPLE ORANGE-RED WHITE
     'text_size': 1.0,                      # extra text size on top of window scaling: 1, 1.25, 1.5                  # operator sends with own paddle/keyer; app decodes + logs, never keys
     'tone': 700, 'auto_tone': True, 'spec_span': 600, 'plain_english': True,
     # speed

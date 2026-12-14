@@ -7,8 +7,50 @@ from tkinter import ttk
 HERE = os.path.dirname(os.path.abspath(sys.argv[0]))
 RES = getattr(sys, '_MEIPASS', HERE)
 
-# ---- HAMKIT-style amber CRT theme ----
-BG, PANEL, FG, DIM, ACC, RX, TX = '#000000', '#140b00', '#ffb000', '#8a5a00', '#ff8c00', '#ffb000', '#ff3c00'
+# ---- HAMKIT-style CRT themes: black screen, one phosphor colour ----
+def _hx(c):
+    return tuple(int(c[i:i + 2], 16) for i in (1, 3, 5))
+
+
+def _mix(c, k, to=(0, 0, 0)):
+    a = _hx(c)
+    return '#%02x%02x%02x' % tuple(round(t + (x - t) * k) for x, t in zip(a, to))
+
+
+def _make(fg, acc, tx='#ff3c00'):
+    return dict(BG='#000000', PANEL=_mix(fg, .08), FG=fg, DIM=_mix(fg, .56), ACC=acc, RX=fg, TX=tx,
+                HOVER=_mix(fg, .165), LOW=_mix(fg, .35), SEND_HI=_mix(acc, .7, (255, 255, 255)),
+                SEND_OFF=_mix(fg, .23), STOP_HI=_mix(tx, .8, (255, 255, 255)))
+
+
+# Name shown in the picker -> palette. AMBER is the original look, kept byte-for-byte.
+THEMES = {
+    'AMBER': dict(BG='#000000', PANEL='#140b00', FG='#ffb000', DIM='#8a5a00', ACC='#ff8c00', RX='#ffb000',
+                  TX='#ff3c00', HOVER='#2a1a00', LOW='#5a3a00', SEND_HI='#ffb347', SEND_OFF='#3a2400',
+                  STOP_HI='#ff6a33'),
+    'GREEN': _make('#33ff66', '#00d84a'),
+    'CYAN': _make('#33eeff', '#00c4e0'),
+    'BLUE': _make('#6ab4ff', '#3a8cff'),
+    'PURPLE': _make('#cc99ff', '#a764ff'),
+    'ORANGE-RED': _make('#ff7a40', '#ff4a1a', '#fff000'),
+    'WHITE': dict(_make('#e6e6e6', '#ffffff'), SEND_HI='#c8c8c8'),
+}
+ROLES = tuple(THEMES['AMBER'])
+
+
+def _saved_theme():
+    try:
+        import json
+        from config import CFG_PATH
+        with open(CFG_PATH) as f:
+            t = str(json.load(f).get('theme', 'AMBER')).upper()
+        return t if t in THEMES else 'AMBER'
+    except Exception:
+        return 'AMBER'
+
+
+THEME = _saved_theme()
+BG, PANEL, FG, DIM, ACC, RX, TX, HOVER, LOW, SEND_HI, SEND_OFF, STOP_HI = (THEMES[THEME][k] for k in ROLES)
 DOS = 'Px437 IBM VGA 8x16'   # IBM VGA text-mode font (bundled, CC BY-SA 4.0, VileR / int10h.org)
 UI = DOS
 PIX = DOS
@@ -104,12 +146,12 @@ def apply_theme(root):
     st.configure('Big.TLabel', font=F(-48), foreground=ACC)
     st.configure('TButton', background=BG, foreground=FG, bordercolor=FG, padding=(10, 2),
                  relief='solid', borderwidth=2, font=F(-16))
-    st.map('TButton', background=[('active', '#2a1a00'), ('disabled', BG)],
+    st.map('TButton', background=[('active', HOVER), ('disabled', BG)],
            foreground=[('disabled', DIM)], bordercolor=[('disabled', DIM)])
     st.configure('Send.TButton', background=ACC, foreground=BG, bordercolor=ACC, font=F(-16))
-    st.map('Send.TButton', background=[('active', '#ffb347'), ('disabled', '#3a2400')])
+    st.map('Send.TButton', background=[('active', SEND_HI), ('disabled', SEND_OFF)])
     st.configure('Stop.TButton', background=TX, foreground=BG, bordercolor=TX, font=F(-16))
-    st.map('Stop.TButton', background=[('active', '#ff6a33')])
+    st.map('Stop.TButton', background=[('active', STOP_HI)])
     st.configure('TCheckbutton', background=BG, foreground=FG, indicatorbackground=BG,
                  indicatorforeground=ACC, font=F(-16))
     st.map('TCheckbutton', background=[('active', BG)], indicatorbackground=[('selected', ACC)])
@@ -143,6 +185,141 @@ def apply_theme(root):
     root.option_add('*Scale.activeBackground', ACC)
     root.option_add('*Radiobutton.highlightThickness', 0)
     root.option_add('*Checkbutton.highlightThickness', 0)
+
+
+_OPTS = ('background', 'foreground', 'activebackground', 'activeforeground', 'highlightbackground',
+         'highlightcolor', 'insertbackground', 'selectbackground', 'selectforeground', 'selectcolor',
+         'disabledforeground', 'disabledbackground', 'readonlybackground', 'troughcolor', 'buttonbackground')
+_ITEM_OPTS = ('fill', 'outline', 'activefill')
+_TAG_OPTS = ('background', 'foreground')
+
+
+def tint(img, acc=None):
+    """Recolour a one-colour-on-black image (the logo) to the theme accent, in place."""
+    try:
+        if not hasattr(img, '_zb_src'):
+            img._zb_src = img.tk.call(img.name, 'data')       # remember the original amber pixels once
+        acc = _hx(acc or ACC)
+        rows = []
+        for row in img.tk.splitlist(img._zb_src):
+            px_ = []
+            for c in img.tk.splitlist(row):
+                k = int(c[1:3], 16) / 255.0                   # amber logo: red channel = brightness
+                px_.append('#%02x%02x%02x' % tuple(round(v * k) for v in acc))
+            rows.append('{' + ' '.join(px_) + '}')
+        img.put(' '.join(rows))
+    except Exception:
+        pass
+
+
+def set_theme(name, root=None):
+    """Switch colour theme live: every open widget, canvas item and text tag is repainted, and every
+    module that imported the colours gets the new values (so windows opened later match)."""
+    global THEME
+    name = str(name).upper()
+    if name not in THEMES or name == THEME:
+        return False
+    old, new = THEMES[THEME], THEMES[name]
+    remap = {old[k].lower(): new[k] for k in ROLES if old[k].lower() != new[k].lower()}
+    g = globals()
+    for k in ROLES:
+        g[k] = new[k]
+    THEME = name
+    for mod in list(sys.modules.values()):                    # from ui_theme import FG ... copies
+        d = getattr(mod, '__dict__', None)
+        if not d or mod is sys.modules.get(__name__):
+            continue
+        for k, v in list(d.items()):
+            if isinstance(v, str) and v.lower() in remap and (k in ROLES or k.isupper()):
+                d[k] = remap[v.lower()]
+    root = root or tk._default_root
+    if root is None:
+        return True
+    apply_theme(root)
+    st = ttk.Style(root)
+    done = set()
+
+    def fix_style(name):
+        for nm in (name, name + '.Heading'):
+            if nm in done:
+                continue
+            done.add(nm)
+            try:
+                cur = st.configure(nm) or {}
+            except Exception:
+                continue
+            ch = {o: remap[str(v).lower()] for o, v in cur.items() if str(v).lower() in remap}
+            if ch:
+                st.configure(nm, **ch)
+            for o in ('background', 'foreground'):
+                try:
+                    m = st.map(nm, o)
+                except Exception:
+                    continue
+                if any(str(v).lower() in remap for *_, v in m):
+                    st.map(nm, **{o: [(*sp, remap.get(str(v).lower(), v)) for *sp, v in m]})
+
+    def fix(w):
+        if getattr(w, '_zb_fixed', False):                     # draws its own colours (theme picker)
+            return
+        if isinstance(w, ttk.Widget):
+            try:
+                sty = str(w.cget('style'))
+                if sty:
+                    fix_style(sty)
+            except Exception:
+                pass
+        if isinstance(w, ttk.Treeview):
+            try:
+                for t in w.tk.splitlist(w.tk.call(w, 'tag', 'names')):
+                    for o in _TAG_OPTS:
+                        v = str(w.tag_configure(t, o)).lower()
+                        if v in remap:
+                            w.tag_configure(t, **{o: remap[v]})
+            except Exception:
+                pass
+        for o in _OPTS:
+            try:
+                v = str(w.cget(o)).lower()
+            except Exception:
+                continue
+            if v in remap:
+                try:
+                    w.configure(**{o: remap[v]})
+                except Exception:
+                    pass
+        if isinstance(w, tk.Canvas):
+            for it in w.find_all():
+                for o in _ITEM_OPTS:
+                    try:
+                        v = str(w.itemcget(it, o)).lower()
+                    except Exception:
+                        continue
+                    if v in remap:
+                        w.itemconfigure(it, **{o: remap[v]})
+        elif isinstance(w, tk.Text):
+            for t in w.tag_names():
+                for o in _TAG_OPTS:
+                    v = str(w.tag_cget(t, o)).lower()
+                    if v in remap:
+                        w.tag_configure(t, **{o: remap[v]})
+        for c in w.winfo_children():
+            fix(c)
+    fix(root)
+    for img in list(_TINTED):
+        tint(img)
+    return True
+
+
+_TINTED = []
+
+
+def themed_image(img):
+    """Register a logo image so it follows the theme (tinted now and on every switch)."""
+    _TINTED.append(img)
+    if THEME != 'AMBER':
+        tint(img)
+    return img
 
 
 

@@ -608,3 +608,41 @@ def test_chat_clear_and_new_room_on_band_change(app):
     a.eng.freq = 14031000; a._event('rig', None)              # tuning within the band keeps it
     assert 'Band changed' in t.txt.get('1.0', 'end')
     assert not a._errors, a._errors
+
+
+def test_colour_theme_switches_live_and_back(app):
+    import app as A
+    import morse_strip
+    import ui_theme as T
+    a = app
+    amber = dict(T.THEMES['AMBER'])
+    assert T.THEME == 'AMBER'
+    w = A.SetupWizard(a)
+    a.root.update()
+    try:
+        assert T.set_theme('CYAN', a.root)
+        g = T.THEMES['CYAN']
+        assert A.FG == g['FG'] and A.ACC == g['ACC'] and A.LOW == g['LOW']      # later windows match
+        assert a.txt.cget('fg').lower() == g['RX']                               # open widgets repainted
+        assert morse_strip.MorseStrip.RXC.fget(None) == g['ACC']
+        assert str(a.lbl_freq.cget('fg')).lower() in {v.lower() for v in g.values()}
+        a.single('settings', lambda: A.SettingsDialog(a))
+        a.root.update()
+        assert T.set_theme('AMBER', a.root)
+        assert A.FG == amber['FG'] and a.txt.cget('fg').lower() == amber['RX']
+    finally:
+        T.set_theme('AMBER', a.root)
+        w.close()
+        for t in a.root.winfo_children():
+            if isinstance(t, A.tk.Toplevel):
+                t.destroy()
+    assert not a._errors, a._errors
+
+
+def test_every_theme_has_distinct_roles():
+    import ui_theme as T
+    for n, p in T.THEMES.items():
+        assert set(p) == set(T.ROLES), n
+        vals = [v.lower() for k, v in p.items() if k != 'RX']
+        assert len(set(vals)) == len(vals), n
+        assert p['RX'] == p['FG'] and p['BG'] == '#000000', n

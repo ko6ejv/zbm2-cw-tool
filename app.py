@@ -23,7 +23,8 @@ from qcodes import define as qdefine
 
 from config import __version__, RES, load_cfg, save_cfg
 from ui_theme import (BG, PANEL, FG, DIM, ACC, RX, TX, UI, F, caps, set_scale, load_fonts, apply_theme,
-                      Tip, HELP)
+                      Tip, HELP, HOVER, LOW, THEMES, set_theme, themed_image)
+import ui_theme
 
 
 PROFILES = {
@@ -169,7 +170,7 @@ class App:
         if C:
             ttk.Style().configure('Big.TLabel', font=F(-30))
         try:
-            self._logo = tk.PhotoImage(file=os.path.join(RES, 'logo_small.png' if C else 'logo.png'))
+            self._logo = themed_image(tk.PhotoImage(file=os.path.join(RES, 'logo_small.png' if C else 'logo.png')))
             tk.Label(hdr, image=self._logo, bg=BG).pack(side='left')
         except tk.TclError:
             pass
@@ -1563,7 +1564,7 @@ class App:
             if not hasattr(self, '_snr_bar'):
                 self._snr_bar = self.snr_canvas.create_rectangle(0, 0, 0, 18, width=0)
             self.snr_canvas.coords(self._snr_bar, 0, 0, w, 18)
-            self.snr_canvas.itemconfigure(self._snr_bar, fill=RX if key else '#5a3a00')
+            self.snr_canvas.itemconfigure(self._snr_bar, fill=RX if key else LOW)
             self.lbl_snr.config(text='S/N  --' if snr is None else f'S/N {snr:+.0f} dB')
             self.lbl_rxwpm.config(text=f'{wpm:.0f}' if locked else '--')
             self.lbl_txwpm.config(text=str(self.tx_wpm()))
@@ -1733,7 +1734,7 @@ class App:
         # level bar
         wl = 60                                  # horizontal level bar
         frac = min(1, max(0, (rms + 70) / 70))
-        col = '#5a3a00' if rms < -45 else RX if pk < -3 else TX
+        col = LOW if rms < -45 else RX if pk < -3 else TX
         if not hasattr(self, '_lv_bar'):
             self._lv_bar = self.lvl.create_rectangle(0, 0, 0, 10, fill=col, width=0)
             for lv_db in (-40, -10):
@@ -2295,6 +2296,7 @@ class SettingsDialog:
         self._entry(t, 'name', 'Name (sent)')
         self._entry(t, 'qth', 'QTH (sent)')
         self._combo(t, 'license_class', 'License class', Q.LICENSE_CLASSES, self.c['license_class'])
+        theme_picker(t, self.app).pack(anchor='w', pady=(14, 4))
 
         # ---- radio / CAT ----
         t = self.t_radio
@@ -2764,6 +2766,7 @@ class SettingsDialog:
     def _tune(self):
         c = self._collect()
         c['emergency'] = self.app.cfg.get('emergency', False)   # this dialog doesn't own it
+        c['theme'] = ui_theme.THEME
         self.app.cfg.update(c)
         self.app._apply_tx_backend()
         if self.app.tx.busy.is_set() or not self.app.eng.check_tx()[0]:
@@ -2801,6 +2804,7 @@ class SettingsDialog:
             messagebox.showerror('Rig Setup', f'Bad value: {e}', parent=self.w)
             return
         a = self.app
+        new['theme'] = ui_theme.THEME                  # picked live; this dialog's copy may be older
         a.cfg.update(new)
         save_cfg(a.cfg)
         a._apply_tx_backend()
@@ -2930,6 +2934,41 @@ class WhatsNewWindow:
         w.focus_set()
 
 
+def theme_picker(parent, app, label='SCREEN COLOUR:'):
+    """A row of big buttons, each drawn in its own colour. Click = whole app repaints at once (saved)."""
+    box = tk.Frame(parent, bg=BG)
+    tk.Label(box, text=label + '  (click one - changes right away, change it any time in Rig Setup)',
+             bg=BG, fg=FG, font=F(-16)).pack(anchor='w')
+    row = tk.Frame(box, bg=BG)
+    row.pack(anchor='w', pady=(4, 0))
+    btns = {}
+
+    def paint():
+        for n, b in btns.items():
+            t = THEMES[n]
+            on = n == ui_theme.THEME
+            b.config(bg=t['ACC'] if on else '#000000', fg='#000000' if on else t['FG'],
+                     activebackground=t['ACC'], activeforeground='#000000',
+                     highlightbackground=t['ACC'], highlightcolor=t['ACC'],
+                     text=(' > ' + n + ' < ') if on else n)
+
+    def pick(n):
+        if set_theme(n, app.root):
+            app.cfg['theme'] = n
+            try:
+                save_cfg(app.cfg)
+            except Exception:
+                pass
+        paint()
+    for n in THEMES:
+        b = btns[n] = tk.Button(row, font=F(-16), relief='flat', bd=0, highlightthickness=2,
+                                padx=8, pady=4, cursor='hand2', command=lambda n=n: pick(n))
+        b.pack(side='left', padx=3)
+        b._zb_fixed = True
+    paint()
+    return box
+
+
 class SetupWizard:
     """Plain-English first-run setup for brand-new CW operators."""
     STEPS = ['You', 'Your gear', 'Connect', 'Listen test', 'Transmit test', 'Extras', 'Done']
@@ -2972,8 +3011,8 @@ class SetupWizard:
         tk.Label(self.body, text=f' {t.upper()} ', bg=ACC, fg=BG, font=F(-16), wraplength=760,
                  justify='left').pack(anchor='w', pady=(0, 10))
 
-    def p(self, t, fg=DIM, size=10):
-        tk.Label(self.body, text=t, bg=BG, fg=fg, font=F(-16), justify='left',
+    def p(self, t, fg=None, size=10):
+        tk.Label(self.body, text=t, bg=BG, fg=fg or DIM, font=F(-16), justify='left',
                  wraplength=700).pack(anchor='w', pady=(2, 6))
 
     def field(self, key, label, hint='', width=20, values=None):
@@ -3054,6 +3093,7 @@ class SetupWizard:
 
     def _apply_live(self):
         a = self.app
+        self.c['theme'] = ui_theme.THEME
         a.cfg.update(self.c)
         a._apply_tx_backend()
         a.start_audio()
@@ -3072,6 +3112,7 @@ class SetupWizard:
     # ---------- step 0: you ----------
     def step0(self):
         self.h1('Welcome! Let\'s get you on CW.')
+        theme_picker(self.body, self.app).pack(anchor='w', pady=(0, 8))
         self.p('This program listens to your radio, turns the beeps into letters, and writes your next '
                'reply for you. You press F1 and it sends it - at the same speed the other person is using. '
                'First, a few things about you. These go out in your messages.', FG, 11)
@@ -3291,13 +3332,13 @@ class SetupWizard:
         rms, pk = getattr(self.app, 'last_level', (-90, -90))
         frac = min(1, max(0, (rms + 70) / 70))
         ok = -45 <= rms and pk < -1
-        col = TX if pk >= -1 else RX if ok else '#5a3a00'
+        col = TX if pk >= -1 else RX if ok else LOW
         self.cv.delete('all')
         x1, x2 = (25 / 70) * 600, (60 / 70) * 600
-        self.cv.create_rectangle(x1, 0, x2, 26, fill='#2a1a00', width=0)
+        self.cv.create_rectangle(x1, 0, x2, 26, fill=HOVER, width=0)
         self.cv.create_rectangle(0, 4, frac * 600, 22, fill=col, width=0)
         self.lbl_l.config(text='CLIP - turn it DOWN' if pk >= -1 else 'Good level [OK]' if ok
-                          else 'Too low - turn it UP (or nothing connected?)', fg=col if col != '#5a3a00' else FG)
+                          else 'Too low - turn it UP (or nothing connected?)', fg=col if col != LOW else FG)
         self.lbl_rx.config(text=getattr(self.app, 'last_rx', '')[-120:])
         d = self.app.decoder
         if d and d.locked:
@@ -3420,6 +3461,7 @@ class SetupWizard:
     def finish(self):
         self.c['setup_done'] = True
         self.c['emergency'] = self.app.cfg.get('emergency', False)
+        self.c['theme'] = ui_theme.THEME
         self.app.cfg.update(self.c)
         save_cfg(self.app.cfg)
         self.app._apply_tx_backend()
