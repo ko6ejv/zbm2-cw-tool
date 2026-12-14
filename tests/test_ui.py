@@ -735,3 +735,12 @@ def test_sdr_is_the_dial_without_cat(app, monkeypatch):
     finally:
         a.eng.sdr = None
     assert not a._errors, a._errors
+
+
+def test_mic_profile_sets_expert_and_leaving_clears_it(app):
+    import app as A
+    c = {}
+    A.apply_profile(c, 'mic')
+    assert c['expert_mode'] and c['mic_mode'] and c['cat_backend'] == 'none'
+    A.apply_profile(c, 'usbrig')
+    assert not c['expert_mode'] and not c['mic_mode']

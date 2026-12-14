@@ -573,15 +573,6 @@ def test_selfsplit_finds_my_own_overs():
     assert q.sent_report
 
 
-def test_mic_profile_sets_expert_and_leaving_clears_it():
-    import app as A
-    c = {}
-    A.apply_profile(c, 'mic')
-    assert c['expert_mode'] and c['mic_mode'] and c['cat_backend'] == 'none'
-    A.apply_profile(c, 'usbrig')
-    assert not c['expert_mode'] and not c['mic_mode']
-
-
 def test_field_grid_nmea_and_sdr_command(tmp_path, monkeypatch):
     import field
     assert field.maidenhead(32.77, -117.02) == 'DM12LS'
@@ -594,6 +585,8 @@ def test_field_grid_nmea_and_sdr_command(tmp_path, monkeypatch):
     assert '-E' in c and 'direct2' in c and str(7_030_000 - 700) in c
     assert 'direct2' not in field.SdrSource(144_050_000, 700).cmd()
     # a fake rtl_fm: audio arrives as float blocks, and retuning restarts it
+    if os.name == 'nt':
+        return
     fake = tmp_path / 'rtl_fm'
     fake.write_text('#!/bin/sh\nexec head -c 400000 /dev/zero\n')
     fake.chmod(0o755)
