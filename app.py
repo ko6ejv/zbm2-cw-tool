@@ -53,12 +53,20 @@ PROFILES = {
         cfg=dict(cat_backend='none', key_method='audio', ptt_method='RTS', digirig=True,
                  ptt_lead_ms=350, ptt_tail_ms=150, tx_drive=30, tone=800, auto_tone=True,
                  min_wpm=5, max_wpm=25)),
+    'mic': dict(
+        title='No cable - use this computer\'s microphone',
+        sub='Set the radio near the PC. The app hears the radio through the mic, types out\n'
+            'both sides and logs. YOU send with your own key/paddle (Expert mode).',
+        cfg=dict(cat_backend='none', key_method='rigkeyer', ptt_method='VOX', expert_mode=True, mic_mode=True,
+                 audio_in_hint=['Microphone', 'Mic', 'Headset', 'Webcam'])),
 }
 
 
 def apply_profile(cfg, key):
     p = dict(PROFILES[key]['cfg'])
     cfg['profile'] = key
+    if key != 'mic' and cfg.get('mic_mode'):        # leaving mic mode: back to the app keying the radio
+        cfg['mic_mode'] = cfg['expert_mode'] = False
     hint = p.pop('audio_in_hint', None)
     if p.pop('digirig', False):
         com, snd = RC.find_digirig()
@@ -124,6 +132,7 @@ class App:
         if not self.cfg.get('setup_done'):
             self.root.after(400, lambda: SetupWizard(self))
         self.root.after(1500, self._whats_new_check)
+        self.root.after(6000, self._offer_mic_mode)
 
     # ================= UI =================
     def _build_ui(self):
@@ -619,7 +628,8 @@ class App:
             ptt = f"{pm} {c.get('ptt_port') or c.get('cat_port') or '?'}"
         else:
             ptt = pm
-        tx = 'EXPERT - you key with your paddle' if c.get('expert_mode') else f'key: {key} | PTT: {ptt}'
+        tx = ('MIC MODE - PC mic listens, you key' if c.get('mic_mode') else 'EXPERT - you key with your paddle') \
+            if c.get('expert_mode') else f'key: {key} | PTT: {ptt}'
         self.lbl_station.config(text=f"{c['call'] or 'NO CALL'} ({c['license_class']}) | {c['grid']} | {c['rig_model_name']} | "
                                      f"CAT: {cat} | {tx}")
 
@@ -1007,6 +1017,39 @@ class App:
                                'Green = good, yellow = fair, red = poor.')
 
     # ---- updates ----
+    def _offer_mic_mode(self):
+        """Asked ONCE ever: set up, no radio link configured and no radio sound card plugged in.
+        Anyone mid-way through setting up a radio (CAT chosen) is never asked."""
+        c = self.cfg
+        if c.get('mic_offered') or c.get('mic_mode') or c.get('expert_mode') or not c.get('setup_done') \
+                or c.get('cat_backend', 'none') != 'none' or c.get('profile') == 'digirig_ht' or self._busy_modal():
+            return
+        try:
+            from monitor import RADIO_CODEC_HINTS
+            if any(h in d.lower() for d in dev_labels('input') for h in RADIO_CODEC_HINTS):
+                return                                  # a radio sound card is plugged in
+        except Exception:
+            return
+        c['mic_offered'] = True
+        try:
+            save_cfg(c)
+        except Exception:
+            pass
+        if messagebox.askyesno(
+                'No radio cable found',
+                'No radio is connected to this computer.\n\nWant to use the computer\'s MICROPHONE instead? '
+                'Set the radio next to the PC: the app types out what it hears and logs your contacts. '
+                'You send with your own key or paddle.\n\n(Asked once only. Change it any time in the '
+                'Setup Wizard.)', parent=self.root):
+            apply_profile(c, 'mic')
+            save_cfg(c)
+            self._apply_tx_backend()
+            self.start_audio()
+            self._refresh_station()
+
+    def _busy_modal(self):
+        return any(isinstance(w, tk.Toplevel) and w.winfo_viewable() for w in self.root.winfo_children())
+
     def _whats_new_check(self):
         """First start after an update: show what changed since the last version this user ran."""
         seen = self.cfg.get('seen_version', '')
@@ -1531,6 +1574,27 @@ class App:
         self.root.after(30, self._poll)
 
     def _rx_text(self, val):
+        if self.cfg.get('expert_mode'):              # we also hear YOUR keying: split it out by "DE MYCALL"
+            sp = getattr(self, '_selfsplit', None)
+            my = (self.cfg.get('call') or '').upper()
+            if sp is None or sp.my != my:
+                sp = self._selfsplit = Q.SelfSplit(my)
+            for txt, mine in sp.feed(val):
+                if mine:
+                    self.txt.insert('end', txt, 'tx')
+                    self.txt.see('end')
+                else:
+                    self._rx_their(txt)
+            while sp.done:
+                over = sp.done.pop(0)
+                self.qso.note_sent(over)
+                self.eng.gt_tx_text = over
+                self._push_fields()
+                self._refresh_suggestion(force=True)
+            return
+        self._rx_their(val)
+
+    def _rx_their(self, val):
         self.last_rx = (getattr(self, 'last_rx', '') + val)[-200:]
         self._eng_rx(val)
         self.txt.insert('end', val)
@@ -3201,6 +3265,8 @@ class SetupWizard:
         import radios as RAD
         import hamlibupd
         prof = self.c.get('profile')
+        if prof == 'mic':
+            return self._step2_mic()
         self.h1('Plug everything in')
         rad = RAD.RADIOS.get(self.c.get('radio') or '')
         if rad:
@@ -3282,7 +3348,21 @@ class SetupWizard:
                'Windows Sound settings to short names like FTXmic / FTXspk so they\'re easy to spot.')
         ttk.Button(self.body, text='Refresh', command=lambda: (self._sync(), self.show())).pack(anchor='w')
 
+    def _step2_mic(self):
+        self.h1('No cable: listen through the microphone')
+        self.p('1.  Put the radio\'s speaker near this computer\'s microphone (a foot away is plenty).\n'
+               '2.  Turn the radio up to a normal listening level. Use a narrow CW filter if it has one.\n'
+               '3.  Turn the radio\'s SIDETONE on, so the app hears what YOU send as well.\n'
+               '4.  Send with your own key or paddle. The app types out both sides, fills in their '
+               'name / report / QTH, and logs the contact. It never transmits.', FG, 11)
+        self.field('audio_in', 'Microphone', 'blank = default mic', 36, [''] + dev_labels('input'))
+        self.p('Your own sending is spotted by "DE ' + (self.c.get('call') or 'YOURCALL') + '": everything '
+               'from there to your K / KN / BK shows in red as YOUR over. Got a cable later? Run the wizard '
+               'again and pick your radio.', DIM)
+
     def check2(self):
+        if self.c.get('profile') == 'mic':
+            return None                              # blank mic = system default
         if hasattr(self, 'v_model') and self.v_model.get():
             m = re.search(r'#(\d+)\)', self.v_model.get())
             if m:
@@ -3347,6 +3427,11 @@ class SetupWizard:
 
     # ---------- step 4: transmit ----------
     def step4(self):
+        if self.c.get('expert_mode'):
+            self.h1('Transmit test - not needed')
+            self.p('You send with your own key or paddle, so the app never keys the radio. '
+                   'Nothing to test here: press NEXT.', FG, 11)
+            return
         self.h1('Transmit test')
         km = self.c['key_method']
         self.p('This makes your radio transmit. Before you press anything:', FG, 11)

@@ -646,3 +646,45 @@ def test_every_theme_has_distinct_roles():
         vals = [v.lower() for k, v in p.items() if k != 'RX']
         assert len(set(vals)) == len(vals), n
         assert p['RX'] == p['FG'] and p['BG'] == '#000000', n
+
+
+def test_mic_mode_offered_once_and_never_while_setting_up_a_radio(app, monkeypatch):
+    import app as A
+    a = app
+    asked = []
+    monkeypatch.setattr(A.messagebox, 'askyesno', lambda *x, **k: asked.append(1) or False)
+    monkeypatch.setattr(A, 'dev_labels', lambda kind: ['Microphone (Realtek) [MME]'])
+    monkeypatch.setattr(a, '_busy_modal', lambda: False)
+    keep = {k: a.cfg.get(k) for k in ('mic_offered', 'cat_backend', 'setup_done', 'expert_mode', 'mic_mode')}
+    try:
+        a.cfg.update(mic_offered=False, cat_backend='hamlib_launch', setup_done=True, expert_mode=False)
+        a._offer_mic_mode()
+        assert not asked                                   # mid-way through setting up a radio: quiet
+        a.cfg['cat_backend'] = 'none'
+        a._offer_mic_mode(); a._offer_mic_mode()
+        assert asked == [1] and a.cfg['mic_offered']        # once, ever
+        a.cfg['mic_offered'] = False
+        monkeypatch.setattr(A, 'dev_labels', lambda kind: ['FTXMic (USB Audio Device) [MME]'])
+        a._offer_mic_mode()
+        assert asked == [1]                                # radio sound card plugged in: quiet
+    finally:
+        a.cfg.update(keep)
+    assert not a._errors, a._errors
+
+
+def test_expert_mode_splits_my_sidetone_from_theirs(app):
+    a = app
+    keep = a.cfg.get('expert_mode'), a.cfg.get('call')
+    try:
+        a.cfg.update(expert_mode=True, call='KO6EJV')
+        a.qso.reset()
+        a._rx_text('KO6EJV DE W6XX UR RST 569 NAME RICHARD K ')
+        assert a.qso.rst_rcvd == '569' and not a.qso.sent_report
+        a._rx_text('W6XX DE KO6EJV UR RST 599 NAME DERIC BK ')
+        assert a.qso.rst_rcvd == '569'                     # my own 599 is not their report
+        assert a.qso.sent_report
+        assert 'NAME DERIC' in a.txt.get(*a.txt.tag_ranges('tx')[-2:])
+    finally:
+        a.cfg['expert_mode'], a.cfg['call'] = keep
+        a._selfsplit = None
+    assert not a._errors, a._errors

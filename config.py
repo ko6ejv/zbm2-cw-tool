@@ -33,6 +33,8 @@ DEFAULTS = {
     'ptt_lead_ms': 100, 'ptt_tail_ms': 50, 'hamlib_ptt': 'RIG',
     'setup_done': False, 'profile': '', 'seen_version': '',
     'expert_mode': False, 'tour_done': False,
+    'mic_mode': False,                     # no cable: PC mic hears the radio, you key it yourself
+    'mic_offered': False,                  # asked once about mic mode (never nag)
     'auto_rig_mode': True,
     'listen_on': False, 'listen_vol': 70, 'listen_out': '',
     'max_power_w': 100,                     # the radio's full output, for the POWER box   # hear the radio through the PC speakers                 # put the radio in CW (or DATA-U for tone keying) on start, BAND and SPOTS
