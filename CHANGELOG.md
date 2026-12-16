@@ -1,3 +1,9 @@
+## ZBM2 CW Tool 3.8.1
+
+- **(tr)uSDX CAT fixed.** CAT used to freeze a few seconds after the app started. The radio answers "?;" to power and volume requests, and Hamlib's (tr)uSDX driver locked up on that reply. The app now uses Hamlib's Kenwood TS-480 driver at 38400 baud, which the truSDX speaks, and stops asking for settings the radio doesn't have. It also keeps the DTR and RTS lines off, because raising them when the port opened rebooted the radio.
+- **New radio: (tr)uSDX + Digirig Lite.** Audio and PTT go through the Digirig Lite, and CAT goes through the radio's own USB-C. PTT uses the Lite's built-in switch (its red PTT light shows it keying). The app finds the Lite on its own on Linux and the uConsole. Transmit audio goes out the left channel only, so the Lite's VOX doesn't also key the radio.
+- Already set up for a (tr)uSDX? Open the Setup Wizard and pick your radio again to load the new settings.
+
 ## ZBM2 CW Tool 3.8.0
 
 - **Screen colours:** AMBER, GREEN, CYAN, BLUE, PURPLE, ORANGE-RED or WHITE (high contrast). Pick one on the first page of the Setup Wizard or in Rig Setup > Station. One click repaints the whole app, logo included, and it's remembered.
