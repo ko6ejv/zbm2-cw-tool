@@ -62,12 +62,23 @@ RADIOS = {
              'speak Icom-style CI-V). If CAT does not answer, check the CI-V speed/address in the radio menu. '
              'When Hamlib adds the G7250, Rig Setup > Update Hamlib and pick it in the radio list.'),
     '(tr)uSDX (DL2MAN)': dict(max_power_w=5,
-        profile='digirig_hf', rig_model=2055, cat_baud=115200, key_method='audio', ptt_method='CAT',
-        hamlib_ptt='RIG', cat_rts='OFF', audio_hint=['USB PnP Sound', 'USB Audio Device'], digirig_audio=True,
-        note='DigiRig with the (tr)uSDX cable: receive/transmit audio plus CAT (115200 baud; match the radio\'s '
-             'CAT speed). Put the radio in USB: CW goes out as a clean tone, PTT by CAT (the DigiRig RTS line '
-             'is not used). No DigiRig? The radio\'s own USB-C port does CAT, with audio from the "trusdx-audio" '
-             'driver. Practice without RF: menu 3.3 TX Drive = 0 (display shows P instead of T).'),
+        profile='digirig_hf', rig_model=2028, cat_baud=38400, key_method='audio', ptt_method='CAT',
+        hamlib_ptt='RIG', cat_dtr='Off', cat_rts='Off', cat_quirks='trusdx',
+        audio_hint=['USB PnP Sound', 'USB Audio Device'], digirig_audio=True,
+        note='DigiRig with the (tr)uSDX cable: receive/transmit audio, CAT at 38400 baud. Put the radio in USB: '
+             'CW goes out as a clean tone, PTT by CAT. Uses Hamlib\'s Kenwood TS-480 driver: the truSDX '
+             'speaks it, and Hamlib\'s own (tr)uSDX driver locks up CAT when the radio answers "?;". '
+             'DTR/RTS stay off, or opening the port reboots the radio. Power the radio from 12 V on the round '
+             'DC jack; USB-C is data only. Practice without RF: menu 3.3 TX Drive = 0.'),
+    '(tr)uSDX + Digirig Lite': dict(max_power_w=5,
+        profile='digirig_hf', rig_model=2028, cat_baud=38400, key_method='audio', ptt_method='CAT',
+        hamlib_ptt='CM108', cat_dtr='Off', cat_rts='Off', cat_quirks='trusdx', digirig_lite=True,
+        audio_hint=['USB Audio Device', 'USB PnP Sound', 'Digirig'], audio_out_ch='Left',
+        note='Two cables. Digirig Lite (uSDX cable): green to AUDIO, red to MIC/KEY = audio + PTT. The '
+             'radio\'s own USB-C to this computer = CAT at 38400 (pick its CH340 port below). PTT is the '
+             'Lite\'s GPIO3 (Hamlib CM108; the red PTT light shows it keying). TX audio is left channel '
+             'only so the Lite\'s VOX doesn\'t also key the radio. Radio in USB, not CW. Power the radio '
+             'from 12 V on the round DC jack - USB-C is data only.'),
     'HF Signals zBitx v2': dict(max_power_w=5,
         profile='usbrig', rig_model=3023, cat_baud=19200, key_method='audio', ptt_method='CAT',
         hamlib_ptt='RIG', audio_hint=['Source/Sink', 'zBitx'],
@@ -95,9 +106,13 @@ def apply_radio(cfg, name, apply_profile):
         return None
     apply_profile(cfg, r['profile'])
     for k in ('rig_model', 'cat_baud', 'key_method', 'key_line', 'ptt_method', 'hamlib_ptt', 'cat_dtr', 'cat_rts',
-              'max_power_w'):
+              'max_power_w', 'audio_out_ch'):
         if k in r:
             cfg[k] = r[k]
+    cfg['cat_quirks'] = r.get('cat_quirks', '')     # always reset: quirks belong to one radio
+    if r.get('hamlib_ptt') == 'CM108':
+        import rigcontrol
+        cfg['ptt_port'] = rigcontrol.find_cm108() or cfg.get('ptt_port', '')
     cfg['rig_model_name'] = name
     cfg['radio'] = name
     return r

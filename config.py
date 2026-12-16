@@ -21,6 +21,7 @@ DEFAULTS = {
     'hamlib_dir': '', 'rig_model': 1051, 'rig_model_name': 'Yaesu FTX-1',
     'cat_port': '', 'cat_baud': 38400, 'cat_databits': 'Default', 'cat_stopbits': 'Default',
     'cat_handshake': 'Default', 'cat_dtr': 'Default', 'cat_rts': 'Default',
+    'cat_quirks': '',                      # trusdx = skip level/data-mode CAT the radio answers with '?;'
     'rigctld_host': '127.0.0.1', 'rigctld_port': 4532, 'omnirig_rig': 1,
     # keying + PTT
     'key_method': 'rigkeyer',              # rigkeyer | serial | audio

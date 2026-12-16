@@ -2527,7 +2527,7 @@ class SettingsDialog:
         self._combo(f, 'cat_dtr', 'DTR line on CAT port', ['Default', 'On', 'Off'], self.c['cat_dtr'], cb=self._preview)
         self._combo(f, 'cat_rts', 'RTS line on CAT port', ['Default', 'On', 'Off'], self.c['cat_rts'], cb=self._preview)
         self._entry(f, 'rigctld_port', 'rigctld TCP port', width=8)
-        self._combo(f, 'hamlib_ptt', 'Hamlib PTT method', ['RIG', 'RTS', 'DTR', 'NONE'],
+        self._combo(f, 'hamlib_ptt', 'Hamlib PTT method', ['RIG', 'RTS', 'DTR', 'CM108', 'NONE'],
                     self.c['hamlib_ptt'], cb=self._preview)
         self.lbl_cmd = tk.Label(f, bg=BG, fg=DIM, font=F(-16), wraplength=660, justify='left')
         self.lbl_cmd.pack(anchor='w', padx=10, pady=4)
@@ -3406,7 +3406,13 @@ class SetupWizard:
                 self.lbl_hl.pack(anchor='w')
         ports = [f'{p}  {d}' for p, d in RC.list_com_ports()]
         ins, outs = dev_labels('input'), dev_labels('output')
-        if prof in ('digirig_hf', 'digirig_ht'):
+        if rad and rad.get('digirig_lite'):
+            hid = RC.find_cm108()
+            self.p(('[OK] Found your Digirig Lite (PTT on ' + hid + ')') if hid else
+                   '[!!] Digirig Lite PTT not found. Plug it in, wait 10 seconds, then press Refresh. '
+                   'On Linux you must be in the "audio" group (log out and back in after the install).',
+                   RX if hid else TX, 11)
+        elif prof in ('digirig_hf', 'digirig_ht'):
             com, _ = RC.find_digirig()
             self.p(('[OK] Found your DigiRig on ' + com) if com else
                    '[!!] DigiRig not found. Plug it in (USB), wait 10 seconds, then press Refresh. '
@@ -3457,7 +3463,8 @@ class SetupWizard:
         if self.c.get('key_method') == 'serial':
             self.field('key_port', 'CW keying COM port', 'Yaesu: pick "Standard" (the other one)', 40, ports)
         if prof == 'digirig_hf':
-            self.field('cat_port', 'DigiRig COM port', '', 40, ports)
+            lite = bool(rad and rad.get('digirig_lite'))
+            self.field('cat_port', 'Radio\'s USB port (CH340)' if lite else 'DigiRig COM port', '', 40, ports)
             self.field('cat_baud', 'Speed (baud)', 'must match the radio\'s CAT RATE menu (FT-857: 4800/9600)',
                        10, ['4800', '9600', '19200', '38400'])
             self.p('Radio model is set on the Advanced setup page (Radio / CAT tab) - default works for testing.')

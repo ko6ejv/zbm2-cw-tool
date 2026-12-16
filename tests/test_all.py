@@ -308,9 +308,52 @@ def test_trusdx_preset():
     def apply_profile(c, key):
         c['profile'] = key
     r = radios.apply_radio(cfg, '(tr)uSDX (DL2MAN)', apply_profile)
-    assert r and cfg['rig_model'] == 2055 and cfg['cat_baud'] == 115200
+    assert r and cfg['rig_model'] == 2028 and cfg['cat_baud'] == 38400      # TS-480 driver: 2055 stalls on '?;'
     assert cfg['key_method'] == 'audio' and cfg['ptt_method'] == 'CAT' and cfg['hamlib_ptt'] == 'RIG'
-    assert cfg['cat_rts'] == 'OFF' and cfg['profile'] == 'digirig_hf'
+    assert cfg['cat_rts'] == 'Off' and cfg['cat_dtr'] == 'Off' and cfg['profile'] == 'digirig_hf'
+    assert cfg['cat_quirks'] == 'trusdx'
+
+
+def test_trusdx_digirig_lite_preset(monkeypatch):
+    import radios
+    import rigcontrol
+    from config import DEFAULTS
+    monkeypatch.setattr(rigcontrol, 'find_cm108', lambda *a: '/dev/hidraw7')
+    cfg = dict(DEFAULTS)
+    r = radios.apply_radio(cfg, '(tr)uSDX + Digirig Lite', lambda c, k: c.__setitem__('profile', k))
+    assert r and cfg['hamlib_ptt'] == 'CM108' and cfg['ptt_port'] == '/dev/hidraw7'
+    assert cfg['audio_out_ch'] == 'Left' and cfg['cat_baud'] == 38400 and cfg['cat_quirks'] == 'trusdx'
+    rig = rigcontrol.make_rig(dict(cfg, cat_port='/dev/ttyUSB0'))
+    cmd = rig.command_line()
+    assert cmd[cmd.index('-P') + 1] == 'CM108' and cmd[cmd.index('-p') + 1] == '/dev/hidraw7'
+    assert '-m' in cmd and cmd[cmd.index('-m') + 1] == '2028'
+    assert 'dtr_state=OFF' in cmd[-1] and 'rts_state=OFF' in cmd[-1]
+    radios.apply_radio(cfg, 'Icom IC-7300', lambda c, k: None)
+    assert cfg['cat_quirks'] == ''                                        # quirks don't leak to the next radio
+
+
+def test_trusdx_quirks_skip_level_cat():
+    import rigcontrol
+    sent = []
+    rig = rigcontrol.HamlibRig(quirks='trusdx')
+    rig.cmd = lambda line: (sent.append(line) or ({}, 0))
+    assert rig.get_power() is None and rig.get_af() is None
+    assert rig.set_power(0.5) is False and rig.set_af(0.5) is False and rig.set_wpm(20) is False
+    assert rig.set_data_mode() and sent == ['M USB 0']                    # no PKTUSB on a truSDX
+    plain = rigcontrol.HamlibRig()
+    plain.cmd = lambda line: (sent.append(line) or ({}, 0))
+    plain.set_data_mode()
+    assert sent[-1] == 'M PKTUSB 0'
+
+
+def test_find_cm108(tmp_path):
+    import rigcontrol
+    for n, hid in (('hidraw0', '0003:0000046D:0000C52B'), ('hidraw3', '0003:00000D8C:00000012')):
+        d = tmp_path / n / 'device'
+        d.mkdir(parents=True)
+        (d / 'uevent').write_text(f'HID_ID={hid}\nHID_NAME=x\n')
+    assert rigcontrol.find_cm108(str(tmp_path)) == '/dev/hidraw3'
+    assert rigcontrol.find_cm108(str(tmp_path / 'nope')) == ''
 
 
 def test_zbitx_preset():
