@@ -25,6 +25,7 @@ def _diagnostics(root):
     except OSError:
         return
     f.write(f'\n==== start {time.strftime("%Y-%m-%d %H:%M:%S")} ====\n')
+    faulthandler.enable(file=f, all_threads=True)   # log a stack if we ever do crash natively
 
     def log_exc(kind, et, ev, tb):
         f.write(f'[{time.strftime("%H:%M:%S")}] {kind}:\n' + ''.join(traceback.format_exception(et, ev, tb)))
@@ -46,8 +47,14 @@ def _diagnostics(root):
             lag = time.monotonic() - beat[0]
             if lag > 2.0 and dumped_for != beat[0]:
                 dumped_for = beat[0]
-                f.write(f'[{time.strftime("%H:%M:%S")}] UI stalled {lag:.1f}s - all threads:\n')
-                faulthandler.dump_traceback(file=f, all_threads=True)
+                names = {t.ident: t.name for t in threading.enumerate()}
+                out = [f'[{time.strftime("%H:%M:%S")}] UI stalled {lag:.1f}s - all threads:\n']
+                for ident, frame in sys._current_frames().items():
+                    out.append(f'Thread {ident:#x} [{names.get(ident, "?")}] (most recent call first):\n')
+                    out.extend(reversed(traceback.format_stack(frame)))
+                    out.append('\n')
+                del frame
+                f.write(''.join(out))
                 f.flush()
     threading.Thread(target=watchdog, daemon=True, name='watchdog').start()
 
