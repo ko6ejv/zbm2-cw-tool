@@ -142,7 +142,8 @@ class App:
         r.configure(bg=BG)
         # compact layout for small screens (uConsole 1280x720, netbooks): cfg layout = auto | compact | full
         lay = self.cfg.get('layout', 'auto')
-        self.compact = lay == 'compact' or (lay == 'auto' and r.winfo_screenheight() <= 800)
+        D = ui_theme.fix_dpi(r)                                 # HiDPI desktop: 2.0 at 200 %
+        self.compact = lay == 'compact' or (lay == 'auto' and r.winfo_screenheight() / D <= 800)
         C = self.compact
         if C:
             r.geometry(f'{min(1280, r.winfo_screenwidth())}x{min(720, r.winfo_screenheight()) - 40}+0+0')
@@ -153,8 +154,8 @@ class App:
                 pass
         else:
             sw, sh = r.winfo_screenwidth(), r.winfo_screenheight()
-            r.geometry(f'{min(1720, sw)}x{min(900, sh - 80)}')
-            r.minsize(1150, 700)
+            r.geometry(f'{min(int(1720 * D), sw)}x{min(int(900 * D), sh - 80)}')
+            r.minsize(min(int(1150 * D), sw), min(int(700 * D), sh - 80))
         try:
             self._icon = tk.PhotoImage(file=os.path.join(RES, 'icon.png'))
             r.iconphoto(True, self._icon)
@@ -169,7 +170,7 @@ class App:
             self._text_mult = float(self.cfg.get('text_size', 1.0))
         except (TypeError, ValueError):
             self._text_mult = 1.0
-        set_scale(self._text_mult)
+        set_scale(self._text_mult * D)                         # starts at the desktop's scale
         apply_theme(r)
         self._k = __import__('ui_theme').SCALE                   # spectrum drawing scale
         r.bind('<Configure>', self._on_resize, add='+')
