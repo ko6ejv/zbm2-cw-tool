@@ -53,6 +53,12 @@ PROFILES = {
         cfg=dict(cat_backend='none', key_method='audio', ptt_method='RTS', digirig=True,
                  ptt_lead_ms=350, ptt_tail_ms=150, tx_drive=30, tone=800, auto_tone=True,
                  min_wpm=5, max_wpm=25)),
+    'sdr': dict(
+        title='RTL-SDR receiver (uConsole AIO board or any RTL dongle) - receive only',
+        sub='No radio needed: the SDR is the receiver. Tune with the BAND list or the frequency box.\n'
+            'The app copies and logs; it never transmits. Send with your own radio and key.',
+        cfg=dict(cat_backend='none', key_method='rigkeyer', ptt_method='VOX', expert_mode=True,
+                 rx_source='sdr')),
     'mic': dict(
         title='No cable - use this computer\'s microphone',
         sub='Set the radio near the PC. The app hears the radio through the mic, types out\n'
@@ -64,9 +70,14 @@ PROFILES = {
 
 def apply_profile(cfg, key):
     p = dict(PROFILES[key]['cfg'])
+    was = cfg.get('profile')
     cfg['profile'] = key
     if key != 'mic' and cfg.get('mic_mode'):        # leaving mic mode: back to the app keying the radio
         cfg['mic_mode'] = cfg['expert_mode'] = False
+    if key != 'sdr' and (was == 'sdr' or cfg.get('rx_source') == 'sdr'):   # leaving SDR: radio audio again
+        cfg['rx_source'] = 'audio'
+        if was == 'sdr':
+            cfg['expert_mode'] = False
     hint = p.pop('audio_in_hint', None)
     if p.pop('digirig', False):
         com, snd = RC.find_digirig()
@@ -3392,6 +3403,8 @@ class SetupWizard:
         prof = self.c.get('profile')
         if prof == 'mic':
             return self._step2_mic()
+        if prof == 'sdr':
+            return self._step2_sdr()
         self.h1('Plug everything in')
         rad = RAD.RADIOS.get(self.c.get('radio') or '')
         if rad:
@@ -3485,9 +3498,40 @@ class SetupWizard:
                'from there to your K / KN / BK shows in red as YOUR over. Got a cable later? Run the wizard '
                'again and pick your radio.', DIM)
 
+    def _step2_sdr(self):
+        import field as FLD
+        self.h1('RTL-SDR: the SDR is your receiver')
+        if FLD.rtl_available():
+            self.p('[OK] rtl_fm found. Plug in the dongle (the uConsole AIO SDR is already inside). '
+                   'HF uses direct sampling, so an HF antenna on the SDR port hears 40 m / 20 m CW.', FG, 11)
+        else:
+            self.p('[!!] rtl_fm is not installed. On the uConsole: hconsole --only sdr   '
+                   '(other Linux: sudo apt install rtl-sdr). Then run this wizard again.', TX, 11)
+        f = int(self.c.get('sdr_freq') or 0) or 7_030_000
+        self.v.setdefault('sdr_mhz', tk.StringVar(value=f'{f / 1e6:.4f}'))
+        self.field('sdr_mhz', 'Start on (MHz)', 'e.g. 7.030 or 14.050', 12)
+        self.field('sdr_gain', 'Gain (dB)', 'blank = auto', 6)
+        self.p('Receive only: the app copies, explains and logs what it hears, but never keys anything. '
+               'Answer with your own radio and key. Close SDR++ / Gqrx first - only one program can use '
+               'the SDR at a time.', DIM)
+
     def check2(self):
         if self.c.get('profile') == 'mic':
             return None                              # blank mic = system default
+        if self.c.get('profile') == 'sdr':
+            import field as FLD
+            raw = str(self.c.pop('sdr_mhz', '') or '').strip()
+            try:
+                mhz = float(raw) if raw else 7.030
+            except ValueError:
+                return 'Type the start frequency in MHz, like 7.030'
+            if not 0.5 <= mhz <= 1766:
+                return 'The RTL-SDR tunes about 0.5 - 1766 MHz. Try 7.030 for 40 m CW.'
+            self.c['sdr_freq'] = int(round(mhz * 1e6))
+            self.c['sdr_gain'] = str(self.c.get('sdr_gain', '')).strip()
+            if not FLD.rtl_available():
+                return 'rtl_fm is not installed yet (uConsole: hconsole --only sdr).'
+            return None
         if hasattr(self, 'v_model') and self.v_model.get():
             m = re.search(r'#(\d+)\)', self.v_model.get())
             if m:
@@ -3506,7 +3550,11 @@ class SetupWizard:
     def step3(self):
         ht = self.c.get('profile') == 'digirig_ht'
         self.h1('Listen test')
-        if ht:
+        if self.c.get('profile') == 'sdr':
+            self.p('Tune with the BAND list or type a frequency: CW lives at 7.030-7.050 MHz and '
+                   '14.030-14.060 MHz. W1AW sends code practice on a schedule (arrl.org -> W1AW). '
+                   'No signal? Check the antenna on the SDR port and try gain 30-40.', FG, 11)
+        elif ht:
             self.p('Turn the HT\'s volume to about half. Have a friend send tone CW on a simplex frequency, '
                    'or play a CW practice recording near the radio.', FG, 11)
         else:

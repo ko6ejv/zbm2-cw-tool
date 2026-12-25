@@ -744,3 +744,35 @@ def test_mic_profile_sets_expert_and_leaving_clears_it(app):
     assert c['expert_mode'] and c['mic_mode'] and c['cat_backend'] == 'none'
     A.apply_profile(c, 'usbrig')
     assert not c['expert_mode'] and not c['mic_mode']
+
+
+def test_wizard_rtl_sdr_receive_only(app, monkeypatch):
+    import app as A
+    import field
+    monkeypatch.setattr(field, 'rtl_available', lambda: True)
+    a = app
+    w = A.SetupWizard(a)
+    a.root.update()
+    try:
+        w.step = 1
+        w.show()
+        w.v_radio.set('RTL-SDR (receive only)')
+        w.v_prof.set('sdr')
+        assert w.check1() is None
+        assert w.c['profile'] == 'sdr' and w.c['rx_source'] == 'sdr' and w.c['expert_mode']
+        w.step = 2
+        w.show()
+        a.root.update()
+        w.v['sdr_mhz'].set('14.050')
+        w.v['sdr_gain'].set('35')
+        w._sync()
+        assert w.check2() is None
+        assert w.c['sdr_freq'] == 14_050_000 and w.c['sdr_gain'] == '35' and 'sdr_mhz' not in w.c
+        w.v['sdr_mhz'].set('abc')
+        w._sync()
+        assert w.check2()                                   # bad frequency is refused
+        A.apply_profile(w.c, 'usbrig')                      # picking a real radio again: audio comes back
+        assert w.c['rx_source'] == 'audio' and not w.c['expert_mode']
+    finally:
+        w.close()
+    assert not a._errors, a._errors

@@ -84,6 +84,10 @@ RADIOS = {
         profile='usbrig', rig_model=3085, cat_baud=115200, key_method='rigkeyer',
         audio_hint=['USB Audio CODEC'],
         note='One USB cable (CI-V + USB Audio CODEC). CW is sent by the radio\'s keyer; break-in SEMI.'),
+    'RTL-SDR (receive only)': dict(
+        profile='sdr',
+        note='The uConsole AIO SDR (or any RTL-SDR dongle) is the receiver. Copy and log only - '
+             'send with your own radio and key.'),
 }
 OTHER = 'Other / not listed'
 

@@ -1,3 +1,7 @@
+## ZBM2 CW Tool 3.8.1
+
+- **RTL-SDR is now a radio choice.** In the Setup Wizard pick **RTL-SDR (receive only)** as your radio (or the new "RTL-SDR receiver" connection type). Type a start frequency and gain, and the uConsole AIO SDR (or any RTL dongle) becomes the receiver: copy, explain and log CW with no radio attached. It never transmits; answer with your own radio and key. Tune with the BAND list or the frequency box. Pick a real radio again and it goes back to radio audio by itself.
+
 ## ZBM2 CW Tool 3.8.0
 
 - **Screen colours:** AMBER, GREEN, CYAN, BLUE, PURPLE, ORANGE-RED or WHITE (high contrast). Pick one on the first page of the Setup Wizard or in Rig Setup > Station. One click repaints the whole app, logo included, and it's remembered.
