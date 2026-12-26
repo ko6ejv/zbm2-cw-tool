@@ -5,7 +5,7 @@ import threading
 import time
 import tkinter as tk
 
-from ui_theme import BG, ACC, FG, F, RES, THEME, load_fonts, tint
+from ui_theme import BG, ACC, FG, F, RES, THEME, fix_dpi, load_fonts, set_scale, tint
 
 BOOT = ['ZBM2 CW TOOL', '(C) ZBM2 INDUSTRIES', '',
         'Memory test .......... 640K OK', 'Loading DSP engine ....',
@@ -62,9 +62,11 @@ def main():
             pass
     load_fonts()
     root = tk.Tk()
+    d = fix_dpi(root)                    # HiDPI X11: make fonts and layout agree (before any font exists)
+    set_scale(d)
     root.configure(bg=BG)
     root.title('ZBM2 CW Tool')
-    root.geometry('1320x900')
+    root.geometry(f'{int(1320 * d)}x{int(900 * d)}')
     try:
         root.iconphoto(True, tk.PhotoImage(file=os.path.join(RES, 'icon.png')))
     except tk.TclError:

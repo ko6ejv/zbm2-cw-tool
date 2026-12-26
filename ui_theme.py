@@ -89,6 +89,31 @@ def set_scale(v):
     return True
 
 
+DESK = 1.0           # desktop UI scale (X11/XWayland HiDPI, e.g. GNOME 200% -> 2.0), set by fix_dpi()
+
+
+def fix_dpi(root):
+    """X11 HiDPI: Tk turns -N px into points at its own DPI (often 96) but Xft draws them at Xft.dpi
+    (192 at 200 %), so text came out 2x while every other size stayed 1x and nothing fit. Retune
+    'tk scaling' so -N px really is N px, and remember the desktop scale in DESK. Call before any font
+    is made. No-op on Windows/macOS and when they already agree."""
+    global DESK
+    try:
+        if root.tk.call('tk', 'windowingsystem') != 'x11':
+            return DESK
+        import tkinter.font as tkfont
+        f = tkfont.Font(root=root, family=DOS, size=-64)
+        if f.actual('family') != DOS:          # VGA font missing: its line height is no longer a ruler
+            return DESK
+        r = f.metrics('linespace') / 64.0       # the 8x16 VGA font: line height == pixel size
+        if 0.5 < r < 4 and abs(r - 1) > 0.1:
+            root.tk.call('tk', 'scaling', float(root.tk.call('tk', 'scaling')) * r)
+            DESK = round(r * 4) / 4
+    except Exception:
+        pass
+    return DESK
+
+
 def px(n):
     """Font size in pixels (negative, Tk style) scaled; snapped to 4 px so the VGA font stays crisp."""
     v = abs(n) * SCALE
