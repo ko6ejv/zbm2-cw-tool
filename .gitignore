@@ -245,3 +245,6 @@ __marimo__/
 hamlib/
 version_info.txt
 PRIVACY.txt
+
+# Stream Deck plugin ships its ws library (its folder is called lib)
+!streamdeck/com.zbm2.cwtool.sdPlugin/bin/node_modules/ws/lib/

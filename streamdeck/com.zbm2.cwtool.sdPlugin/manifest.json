@@ -1,0 +1,415 @@
+{
+  "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
+  "UUID": "com.zbm2.cwtool",
+  "Name": "ZBM2 CW Tool",
+  "Author": "ZBM2 Industries (KO6EJV)",
+  "Description": "Buttons and dials for the ZBM2 CW Tool: send, stop, CQ, report, 73, log, tune, band and speed. Keys show live frequency, callsign and ON AIR. The CW Tool must be running.",
+  "URL": "https://github.com/ko6ejv/zbm2-cw-tool",
+  "Version": "9.9.9.0",
+  "Icon": "imgs/plugin",
+  "Category": "ZBM2 CW Tool",
+  "CategoryIcon": "imgs/category",
+  "CodePath": "bin/plugin.js",
+  "Nodejs": {
+    "Version": "20"
+  },
+  "SDKVersion": 2,
+  "Software": {
+    "MinimumVersion": "6.5"
+  },
+  "OS": [
+    {
+      "Platform": "windows",
+      "MinimumVersion": "10"
+    },
+    {
+      "Platform": "mac",
+      "MinimumVersion": "12"
+    }
+  ],
+  "Actions": [
+    {
+      "UUID": "com.zbm2.cwtool.send",
+      "Name": "Send (F1)",
+      "Tooltip": "Sends what is in the NEXT box",
+      "Icon": "imgs/send",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "imgs/send_key",
+          "ShowTitle": false
+        }
+      ],
+      "UserTitleEnabled": false,
+      "SupportedInMultiActions": true
+    },
+    {
+      "UUID": "com.zbm2.cwtool.stop",
+      "Name": "Stop",
+      "Tooltip": "Stops sending right away (Esc)",
+      "Icon": "imgs/stop",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "imgs/stop_key",
+          "ShowTitle": false
+        }
+      ],
+      "UserTitleEnabled": false,
+      "SupportedInMultiActions": true
+    },
+    {
+      "UUID": "com.zbm2.cwtool.cq",
+      "Name": "CQ",
+      "Tooltip": "Calls CQ (F2)",
+      "Icon": "imgs/cq",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "imgs/cq_key",
+          "ShowTitle": false
+        }
+      ],
+      "UserTitleEnabled": false,
+      "SupportedInMultiActions": true
+    },
+    {
+      "UUID": "com.zbm2.cwtool.answer",
+      "Name": "Answer",
+      "Tooltip": "Answers the station you picked (F3)",
+      "Icon": "imgs/answer",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "imgs/answer_key",
+          "ShowTitle": false
+        }
+      ],
+      "UserTitleEnabled": false,
+      "SupportedInMultiActions": true
+    },
+    {
+      "UUID": "com.zbm2.cwtool.report",
+      "Name": "Report RST",
+      "Tooltip": "Sends your signal report (F4)",
+      "Icon": "imgs/report",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "imgs/report_key",
+          "ShowTitle": false
+        }
+      ],
+      "UserTitleEnabled": false,
+      "SupportedInMultiActions": true
+    },
+    {
+      "UUID": "com.zbm2.cwtool.73",
+      "Name": "73 bye",
+      "Tooltip": "Signs off (F5)",
+      "Icon": "imgs/73",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "imgs/73_key",
+          "ShowTitle": false
+        }
+      ],
+      "UserTitleEnabled": false,
+      "SupportedInMultiActions": true
+    },
+    {
+      "UUID": "com.zbm2.cwtool.agn",
+      "Name": "AGN? repeat",
+      "Tooltip": "Asks them to repeat (F6)",
+      "Icon": "imgs/agn",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "imgs/agn_key",
+          "ShowTitle": false
+        }
+      ],
+      "UserTitleEnabled": false,
+      "SupportedInMultiActions": true
+    },
+    {
+      "UUID": "com.zbm2.cwtool.qrs",
+      "Name": "QRS slower",
+      "Tooltip": "Asks them to slow down (F7)",
+      "Icon": "imgs/qrs",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "imgs/qrs_key",
+          "ShowTitle": false
+        }
+      ],
+      "UserTitleEnabled": false,
+      "SupportedInMultiActions": true
+    },
+    {
+      "UUID": "com.zbm2.cwtool.mycall",
+      "Name": "My call",
+      "Tooltip": "Sends your callsign (F8)",
+      "Icon": "imgs/mycall",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "imgs/mycall_key",
+          "ShowTitle": false
+        }
+      ],
+      "UserTitleEnabled": false,
+      "SupportedInMultiActions": true
+    },
+    {
+      "UUID": "com.zbm2.cwtool.log",
+      "Name": "Log contact",
+      "Tooltip": "Logs the contact (Ctrl+L)",
+      "Icon": "imgs/log",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "imgs/log_key",
+          "ShowTitle": false
+        }
+      ],
+      "UserTitleEnabled": false,
+      "SupportedInMultiActions": true
+    },
+    {
+      "UUID": "com.zbm2.cwtool.new",
+      "Name": "New contact",
+      "Tooltip": "Starts a fresh contact (Ctrl+N)",
+      "Icon": "imgs/new",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "imgs/new_key",
+          "ShowTitle": false
+        }
+      ],
+      "UserTitleEnabled": false,
+      "SupportedInMultiActions": true
+    },
+    {
+      "UUID": "com.zbm2.cwtool.tune",
+      "Name": "Tune",
+      "Tooltip": "Tunes the radio up or down (step set below)",
+      "Icon": "imgs/tune",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "imgs/tune_key",
+          "ShowTitle": false
+        }
+      ],
+      "UserTitleEnabled": false,
+      "SupportedInMultiActions": true,
+      "PropertyInspectorPath": "pi/tune.html"
+    },
+    {
+      "UUID": "com.zbm2.cwtool.band",
+      "Name": "Band",
+      "Tooltip": "Next band up or down",
+      "Icon": "imgs/band",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "imgs/band_key",
+          "ShowTitle": false
+        }
+      ],
+      "UserTitleEnabled": false,
+      "SupportedInMultiActions": true,
+      "PropertyInspectorPath": "pi/band.html"
+    },
+    {
+      "UUID": "com.zbm2.cwtool.listen",
+      "Name": "Hear radio",
+      "Tooltip": "Hear the radio on this PC: on / muted",
+      "Icon": "imgs/listen",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "imgs/listen_key",
+          "ShowTitle": false
+        }
+      ],
+      "UserTitleEnabled": false,
+      "SupportedInMultiActions": true
+    },
+    {
+      "UUID": "com.zbm2.cwtool.openfreq",
+      "Name": "Clear freq",
+      "Tooltip": "Finds an open spot to call CQ",
+      "Icon": "imgs/openfreq",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "imgs/openfreq_key",
+          "ShowTitle": false
+        }
+      ],
+      "UserTitleEnabled": false,
+      "SupportedInMultiActions": true
+    },
+    {
+      "UUID": "com.zbm2.cwtool.match",
+      "Name": "Match speed",
+      "Tooltip": "Send at their speed: on / off",
+      "Icon": "imgs/match",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "imgs/match_key",
+          "ShowTitle": false
+        }
+      ],
+      "UserTitleEnabled": false,
+      "SupportedInMultiActions": true
+    },
+    {
+      "UUID": "com.zbm2.cwtool.status",
+      "Name": "Status",
+      "Tooltip": "Frequency and who you are working; red ON AIR while sending",
+      "Icon": "imgs/status",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "imgs/status_key",
+          "ShowTitle": false
+        }
+      ],
+      "UserTitleEnabled": false,
+      "SupportedInMultiActions": true
+    },
+    {
+      "UUID": "com.zbm2.cwtool.tunedial",
+      "Name": "Tune dial",
+      "Tooltip": "Turn = tune. Push = step 10 / 100 / 1k Hz",
+      "Icon": "imgs/tunedial",
+      "Controllers": [
+        "Encoder"
+      ],
+      "States": [
+        {
+          "Image": "imgs/tunedial_key"
+        }
+      ],
+      "Encoder": {
+        "layout": "layouts/strip.json",
+        "TriggerDescription": {
+          "Rotate": "Tune",
+          "Push": "Step",
+          "Touch": "Step"
+        }
+      },
+      "UserTitleEnabled": false
+    },
+    {
+      "UUID": "com.zbm2.cwtool.wpmdial",
+      "Name": "Speed dial",
+      "Tooltip": "Turn = your sending speed. Push = match their speed on/off",
+      "Icon": "imgs/wpmdial",
+      "Controllers": [
+        "Encoder"
+      ],
+      "States": [
+        {
+          "Image": "imgs/wpmdial_key"
+        }
+      ],
+      "Encoder": {
+        "layout": "layouts/strip.json",
+        "TriggerDescription": {
+          "Rotate": "Speed",
+          "Push": "Match",
+          "Touch": "Match"
+        }
+      },
+      "UserTitleEnabled": false
+    },
+    {
+      "UUID": "com.zbm2.cwtool.banddial",
+      "Name": "Band dial",
+      "Tooltip": "Turn = band. Push = find a clear spot to CQ",
+      "Icon": "imgs/banddial",
+      "Controllers": [
+        "Encoder"
+      ],
+      "States": [
+        {
+          "Image": "imgs/banddial_key"
+        }
+      ],
+      "Encoder": {
+        "layout": "layouts/strip.json",
+        "TriggerDescription": {
+          "Rotate": "Band",
+          "Push": "Clear freq",
+          "Touch": "Clear freq"
+        }
+      },
+      "UserTitleEnabled": false
+    },
+    {
+      "UUID": "com.zbm2.cwtool.voldial",
+      "Name": "Hear radio dial",
+      "Tooltip": "Turn = volume. Push = mute",
+      "Icon": "imgs/voldial",
+      "Controllers": [
+        "Encoder"
+      ],
+      "States": [
+        {
+          "Image": "imgs/voldial_key"
+        }
+      ],
+      "Encoder": {
+        "layout": "layouts/strip.json",
+        "TriggerDescription": {
+          "Rotate": "Volume",
+          "Push": "Mute",
+          "Touch": "Mute"
+        }
+      },
+      "UserTitleEnabled": false
+    }
+  ]
+}

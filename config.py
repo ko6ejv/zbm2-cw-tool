@@ -52,6 +52,8 @@ DEFAULTS = {
     'gps_grid': True,                      # Linux: GPS (gpsd or uConsole AIO board) keeps your grid square current
     'gps_port': '',
     'low_power': 'auto',                   # auto = on battery below 30%; on; off
+    'control_on': True,                    # Stream Deck / button boxes: local port 127.0.0.1 only
+    'control_port': 8737,
     'visual_cues': True,                   # every sound also flashes a word on screen (no-speaker setups)
     'earcons_on': True, 'earcons_startup_only': True, 'earcon_pitch': 800, 'earcon_vol': 0.25, 'earcon_wpm': 22, 'earcon_speak': False,
     # chat profile (rag-chew quick-fills)

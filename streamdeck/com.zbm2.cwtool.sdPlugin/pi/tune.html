@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>ZBM2 CW Tool</title>
+<style>body{background:#2d2d2d;color:#d8d8d8;font:14px Arial,sans-serif;margin:10px}
+label{display:block;margin:6px 0 4px} select{width:100%;font-size:15px;padding:4px}</style></head>
+<body>
+<label for="v">Tune step (each press)</label>
+<select id="v"><option value="10">+10 Hz up</option><option value="100" selected>+100 Hz up</option><option value="1000">+1 kHz up</option><option value="-10">-10 Hz down</option><option value="-100">-100 Hz down</option><option value="-1000">-1 kHz down</option></select>
+<script>
+let ws, uuid, settings = {};
+function connectElgatoStreamDeckSocket(port, inUUID, registerEvent, info, actionInfo) {
+  uuid = inUUID;
+  try { settings = JSON.parse(actionInfo).payload.settings || {}; } catch (e) {}
+  const sel = document.getElementById('v');
+  if (settings['hz'] !== undefined) sel.value = String(settings['hz']);
+  ws = new WebSocket('ws://127.0.0.1:' + port);
+  ws.onopen = () => ws.send(JSON.stringify({ event: registerEvent, uuid: uuid }));
+  sel.onchange = () => {
+    settings['hz'] = Number(sel.value);
+    ws.send(JSON.stringify({ event: 'setSettings', context: uuid, payload: settings }));
+  };
+}
+</script></body></html>

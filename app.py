@@ -5,6 +5,7 @@ import os
 import queue
 import re
 import threading
+import time
 import tkinter as tk
 
 import numpy as np
@@ -145,6 +146,7 @@ class App:
         self.root.after(1500, self._whats_new_check)
         self.root.after(6000, self._offer_mic_mode)
         self.root.after(2000, self._field_start)
+        self.root.after(1000, self._control_start)
 
     # ================= UI =================
     def _build_ui(self):
@@ -1688,7 +1690,98 @@ class App:
             except Exception:
                 import sys as _sys
                 _sys.excepthook(*_sys.exc_info())
+        self._ctl_snapshot()
         self.root.after(30, self._poll)
+
+    # ---------- Stream Deck / button boxes (control.py) ----------
+    def _control_start(self):
+        if not self.cfg.get('control_on', True):
+            return
+        import control
+        self._ctl = control.ControlServer(lambda: dict(getattr(self, '_ctl_state', {})),
+                                          lambda req: self.ui_q.put(('ctl', req)),
+                                          self.cfg.get('control_port', control.PORT))
+        if not self._ctl.start():
+            self.set_status('Stream Deck: ' + self._ctl.err)
+
+    def _ctl_snapshot(self):
+        """Copy what a button needs to show into a plain dict (read by the server thread, never Tk)."""
+        now = time.time()
+        if now - getattr(self, '_ctl_t', 0) < 0.2:
+            return
+        self._ctl_t = now
+        try:
+            e, q = self.eng, self.qso
+            f = int(e.freq or 0)
+            self._ctl_state = {
+                'version': __version__, 'freq': f, 'freq_text': self.lbl_freq.cget('text'),
+                'band': Q.band_for(f) or '', 'mode': e.mode or '', 'rig_ok': bool(e.rig_ok),
+                'on_air': bool(getattr(self, '_on_air', False)), 'call': q.call or '',
+                'name': getattr(q, 'name', '') or '', 'state': getattr(q, 'state', ''),
+                'rx_wpm': self.lbl_rxwpm.cget('text'), 'tx_wpm': self.tx_wpm(),
+                'match': bool(self.v_match.get()), 'next': self.v_sug.get()[:60],
+                'listen': bool(self.cfg.get('listen_on')) and bool(self.eng.listen.on),
+                'volume': int(float(self.sc_af.get())),
+                'copy': self.lbl_conf.cget('text').replace('COPY:', '').strip(),
+                'expert': bool(self.cfg.get('expert_mode')),
+                'line': ' '.join(self.txt.get('end-1c linestart -1 lines', 'end-1c').split())[-48:],
+                'tx_line': ' '.join(getattr(self, '_ctl_txline', '').split())[-48:],
+                'theme': {k: getattr(ui_theme, k) for k in ('BG', 'FG', 'DIM', 'ACC', 'TX', 'PANEL')},
+            }
+        except Exception:
+            pass
+
+    def _ctl_do(self, req):
+        what = req.get('do')
+        if what == 'send':
+            self._f1()
+        elif what == 'stop':
+            self.stop_tx()
+        elif what == 'log':
+            self.log_qso()
+        elif what == 'new':
+            self.new_qso()
+        elif what == 'macro':
+            self.send_macro(str(req.get('kind')))
+        elif what == 'tune':
+            try:
+                self.tune_by(max(-100000, min(100000, int(req.get('hz', 0)))))
+            except (TypeError, ValueError):
+                pass
+        elif what == 'band':
+            bands = list(BAND_CW)
+            b = str(req.get('band', '')).upper()
+            if b in ('+1', '-1', 'UP', 'DOWN'):
+                cur = Q.band_for(self.eng.freq or 0)
+                i = bands.index(cur) if cur in bands else 0
+                b = bands[(i + (1 if b in ('+1', 'UP') else -1)) % len(bands)]
+            if b in bands:
+                self.v_band.set(b)
+                self._qsy_band(b)
+        elif what == 'listen':
+            self.toggle_mute()
+        elif what == 'open_freq':
+            self.find_open_freq()
+        elif what == 'match':
+            self.v_match.set(not self.v_match.get())
+            self._match_toggled()
+        elif what == 'wpm':
+            try:
+                self.v_manual.set(max(5, min(50, int(self.v_manual.get()) + int(req.get('step', 0)))))
+                self._manual_wpm_set()
+            except (TypeError, ValueError, tk.TclError):
+                pass
+        elif what == 'volume':
+            try:
+                self.sc_af.set(max(0, min(100, float(self.sc_af.get()) + 5 * int(req.get('step', 0)))))
+                self._listen_moved()
+            except (TypeError, ValueError, tk.TclError):
+                pass
+        elif what == 'focus':
+            self.root.deiconify()
+            self.root.lift()
+            self.root.focus_force()
+        self._ctl_t = 0                                 # show the result on the keys right away
 
     def _rx_text(self, val):
         if self.cfg.get('expert_mode'):              # we also hear YOUR keying: split it out by "DE MYCALL"
@@ -1731,6 +1824,7 @@ class App:
             t.on_rx(val, snr)
 
     def _tx_chars(self, val):
+        self._ctl_txline = (getattr(self, '_ctl_txline', '') + val)[-120:]
         if not getattr(self, '_on_air', False):          # no speaker needed to know you're transmitting
             self._on_air = True
             self.status.config(text=' ON AIR - TRANSMITTING   (Esc = STOP)', bg=TX, fg=BG)
@@ -1742,6 +1836,8 @@ class App:
                 t.on_txchar(c)
 
     def _event(self, kind, val):
+        if kind == 'ctl':
+            return self._ctl_do(val)
         if kind == 'meter':
             snr, wpm, locked, tone, key = val          # snr: real S/N in dB (500 Hz), None = nothing copied
             w = 0 if snr is None else int(max(0, min(1, (snr + 10) / 40)) * 120)
@@ -1858,6 +1954,7 @@ class App:
                 if val:
                     self._eng_line(PL.translate(val, self.cfg['call']), 'me')
         elif kind == 'txdone':
+            self._ctl_txline = ''
             if getattr(self, '_on_air', False):
                 self._on_air = False
                 self.set_status('Sent - listening')
@@ -2636,6 +2733,7 @@ class SettingsDialog:
         t = self.t_snd
         self._combo(t, 'low_power', 'Battery saver', ['auto', 'on', 'off'], self.c.get('low_power', 'auto'), width=6)
         self._check(t, 'gps_grid', 'GPS keeps my grid square up to date (Linux: gpsd or uConsole AIO board)')
+        self._check(t, 'control_on', 'Stream Deck / button box control (this PC only, port 8737)')
         self._check(t, 'visual_cues', 'Show every sound as a word on screen too (YOUR TURN, SENT, LOGGED...)')
         self._check(t, 'earcons_on', 'Morse earcons (UI sounds are real CW)')
         self._check(t, 'earcons_startup_only', 'Only the ZBM2 startup sound')
@@ -2942,7 +3040,7 @@ class SettingsDialog:
         c['min_wpm'], c['max_wpm'] = int(g('min_wpm')), int(g('max_wpm'))
         c['gt_enable'] = bool(g('gt_enable'))
         c['gt_port'] = int(g('gt_port'))
-        for k in ('expert_mode', 'visual_cues', 'auto_rig_mode', 'bandcond_enable', 'rbn_enable', 'update_check', 'earcons_on', 'earcons_startup_only', 'earcon_speak', 'rec_autosave', 'auto_lookup', 'auto_qrz_upload', 'auto_wrl_upload',
+        for k in ('expert_mode', 'control_on', 'visual_cues', 'auto_rig_mode', 'bandcond_enable', 'rbn_enable', 'update_check', 'earcons_on', 'earcons_startup_only', 'earcon_speak', 'rec_autosave', 'auto_lookup', 'auto_qrz_upload', 'auto_wrl_upload',
                   'auto_lotw_upload'):
             c[k] = bool(g(k))
         c['rx_source'] = 'sdr' if g('rx_source').startswith('RTL') else 'audio'
@@ -3008,6 +3106,11 @@ class SettingsDialog:
         save_cfg(a.cfg)
         a._apply_tx_backend()
         a._apply_power()
+        if a.cfg.get('control_on', True) and not getattr(a, '_ctl', None):
+            a._control_start()
+        elif not a.cfg.get('control_on', True) and getattr(a, '_ctl', None):
+            a._ctl.stop()
+            a._ctl = None
         a._refresh_station()
         a.start_audio()
         a.rec.set_rate(a.fs, new['rec_seconds'])

@@ -776,3 +776,25 @@ def test_wizard_rtl_sdr_receive_only(app, monkeypatch):
     finally:
         w.close()
     assert not a._errors, a._errors
+
+
+def test_stream_deck_state_and_buttons(app):
+    a = app
+    a._ctl_t = 0
+    a._ctl_snapshot()
+    st = a._ctl_state
+    for k in ('freq', 'call', 'on_air', 'tx_wpm', 'next', 'line', 'theme', 'listen', 'band'):
+        assert k in st, k
+    import json as _j
+    _j.dumps(st)                                          # plain data only (server thread reads it)
+    w = int(a.v_manual.get())
+    a._ctl_do({'do': 'wpm', 'step': 2})
+    assert int(a.v_manual.get()) == min(50, w + 2) and not a.v_match.get()
+    m = a.v_match.get()
+    a._ctl_do({'do': 'match'})
+    assert a.v_match.get() != m
+    a._ctl_do({'do': 'match'})
+    a._ctl_do({'do': 'tune', 'hz': 'x'})                  # junk is ignored, never raises
+    a.ui_q.put(('ctl', {'do': 'new'}))                    # arrives through the normal event queue
+    a.root.update()
+    assert not a._errors, a._errors

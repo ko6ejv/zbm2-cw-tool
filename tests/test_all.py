@@ -613,3 +613,61 @@ def test_earcons_show_on_screen_even_with_sound_off():
     e.visual = False
     e.play('sent')
     assert len(seen) == 2
+
+
+def test_control_port_needs_header_and_checks_actions():
+    import json as _j
+    import urllib.request as U
+    import urllib.error as UE
+    import control
+    got = []
+    srv = control.ControlServer(lambda: {'freq': 7030000}, got.append, port=0)
+    srv.port = 0
+    assert srv.start()
+    port = srv.httpd.server_address[1]
+
+    def req(path, body=None, hdr=True, origin=None):
+        r = U.Request(f'http://127.0.0.1:{port}{path}', data=None if body is None else _j.dumps(body).encode())
+        if hdr:
+            r.add_header('X-ZBM2', '1')
+        if origin:
+            r.add_header('Origin', origin)
+        try:
+            with U.urlopen(r, timeout=3) as f:
+                return f.status, _j.loads(f.read())
+        except UE.HTTPError as e:
+            return e.code, None
+    try:
+        assert req('/state') == (200, {'freq': 7030000})
+        assert req('/state', hdr=False)[0] == 403                          # no header: refused
+        assert req('/action', {'do': 'send'}, origin='https://evil.example')[0] == 403   # from a web page
+        assert req('/action', {'do': 'format_c'})[0] == 400
+        assert req('/action', {'do': 'macro', 'kind': 'rm'})[0] == 400
+        assert req('/action', {'do': 'macro', 'kind': 'cq'})[0] == 200
+        assert got == [{'do': 'macro', 'kind': 'cq'}]
+        assert srv.httpd.server_address[0] == '127.0.0.1'
+    finally:
+        srv.stop()
+
+
+def test_streamdeck_plugin_builds_and_manifest_lists_every_action(tmp_path):
+    import importlib.util
+    import json as _j
+    import zipfile
+    spec = importlib.util.spec_from_file_location('bsd', os.path.join(os.path.dirname(__file__), '..', 'tools',
+                                                                      'build_streamdeck.py'))
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    out = m.build('9.9.9.0')
+    with zipfile.ZipFile(out) as z:
+        names = z.namelist()
+        man = _j.loads(z.read('com.zbm2.cwtool.sdPlugin/manifest.json'))
+    assert 'com.zbm2.cwtool.sdPlugin/bin/plugin.js' in names
+    assert 'com.zbm2.cwtool.sdPlugin/bin/node_modules/ws/index.js' in names
+    uu = {a['UUID'].split('.')[-1] for a in man['Actions']}
+    js = open(os.path.join(m.PLUG, 'bin', 'plugin.js')).read()
+    for u in uu:                                        # every button in the manifest is handled by the plugin
+        assert f"{u}:" in js or f"'{u}'" in js, u
+    for a in man['Actions']:
+        for img in [a['Icon']] + [s['Image'] for s in a['States']]:
+            assert any(n.endswith(img + '.svg') or n.endswith(img + '.png') for n in names), img

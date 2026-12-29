@@ -61,6 +61,10 @@ Built for brand-new hams, especially **Technicians**, who have CW-only privilege
 | ![Practice](docs/practice.png) | ![Setup wizard](docs/wizard.png) |
 | ![Pileup](docs/pileup.png) | ![Simulator](docs/simulator.png) |
 
+
+## Stream Deck
+Big live buttons for SEND, STOP, CQ, 73, LOG, tuning and band on an Elgato Stream Deck. On a Stream Deck +, the dial screens make one live QSO display with a red ON AIR while you send. Get **com.zbm2.cwtool.streamDeckPlugin** from the latest release and double-click it. Details: [streamdeck/README.md](streamdeck/README.md).
+
 ## Install
 
 ### Windows
