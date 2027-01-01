@@ -186,6 +186,8 @@ def apply_theme(root):
     root.option_add('*Spinbox.highlightThickness', 1)
     root.option_add('*Spinbox.highlightBackground', DIM)
     root.option_add('*Spinbox.font', F(-16))
+    root.option_add('*Spinbox.disabledBackground', BG)
+    root.option_add('*Text.highlightBackground', DIM)
     root.option_add('*Spinbox.insertBackground', FG)
     root.option_add('*Scale.font', F(-16))
     root.option_add('*Scale.activeBackground', ACC)
@@ -425,5 +427,27 @@ class MacButton(tk.Label):
     config = configure
 
 
+class MacMenubutton(MacButton):
+    """Same idea for tk.Menubutton: a click drops the menu down underneath."""
+    def __init__(self, master=None, menu=None, **kw):
+        self._menu = menu
+        super().__init__(master, command=self._drop, **kw)
+
+    def _drop(self):
+        if self._menu:
+            self._menu.tk_popup(self.winfo_rootx(), self.winfo_rooty() + self.winfo_height())
+
+    def configure(self, cnf=None, **kw):
+        if isinstance(cnf, dict):
+            kw, cnf = {**cnf, **kw}, None
+        if 'menu' in kw:
+            self._menu = kw.pop('menu')
+            if not kw:
+                return None
+        return super().configure(cnf, **kw)
+    config = configure
+
+
 if macos.MAC:
     tk.Button = MacButton
+    tk.Menubutton = MacMenubutton

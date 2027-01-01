@@ -804,6 +804,25 @@ def test_mac_button_acts_like_a_button(app):
     assert hits == [1, 2]
 
 
+def test_mac_menubutton_drops_its_menu(app, monkeypatch):
+    import ui_theme
+    b = ui_theme.MacMenubutton(app.root, text='WHERE?', bg='#000000', fg='#ffb000')
+    m = tk.Menu(b, tearoff=0)
+    b['menu'] = m
+    got = []
+    monkeypatch.setattr(m, 'tk_popup', lambda x, y: got.append((x, y)))
+    b.invoke()
+    assert len(got) == 1
+
+
+def test_contest_tab_opens_without_a_name(app):
+    app.cfg['name'] = ''
+    app.nb.select(2)
+    pump(app.root, 0.3)
+    assert 'contest' in app.tabs
+    assert not app._errors, app._errors
+
+
 @pytest.mark.skipif(sys.platform != 'darwin', reason='Mac only')
 def test_mac_bundled_font_loads():
     import subprocess                                          # like main.py: fonts first, then the first window

@@ -96,7 +96,7 @@ class ContestTab:
         for k, _ in t['my_fields']:
             v = self.my_vars[k].get().strip().upper() if hasattr(self, 'my_vars') and k in self.my_vars else ''
             if not v:
-                v = self.cfg.get(MY_KEYS[k], '') or (self.cfg.get('name', '').split()[0] if k == 'name' else '')
+                v = self.cfg.get(MY_KEYS[k], '') or ((self.cfg.get('name', '').split() or [''])[0] if k == 'name' else '')
             out[k] = v.upper()
         return out
 
@@ -113,7 +113,7 @@ class ContestTab:
         for k, lbl in t['my_fields']:
             tk.Label(self.myf, text=lbl, bg=BG, fg=FG, font=F(-16)).pack(side='left', padx=(10, 4))
             default = (prev.get(k).get() if k in prev else '') or self.cfg.get(MY_KEYS[k], '') or \
-                (self.cfg.get('name', '').split()[0] if k == 'name' and self.cfg.get('name') else '')
+                ((self.cfg.get('name', '').split() or [''])[0] if k == 'name' and self.cfg.get('name') else '')
             v = caps(tk.StringVar(value=default))
             e = tk.Entry(self.myf, textvariable=v, bg=PANEL, fg=FG, insertbackground=FG, font=F(-16),
                          relief='flat', width=10)

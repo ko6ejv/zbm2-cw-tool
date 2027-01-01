@@ -1,7 +1,7 @@
 import base64, json, os, subprocess, sys, time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT); sys.argv[0] = ROOT + '/main.py'
-json.dump({'setup_done': True, 'call': 'N0CALL', 'seen_version': '99', 'tour_done': True, 'rbn_enable': False,
+json.dump({'setup_done': True, 'call': 'N0CALL', 'seen_version': '3.9.0', 'tour_done': True, 'rbn_enable': False,
            'mic_offered': True, 'update_check': False, 'cat_backend': 'none'}, open(ROOT + '/config.json', 'w'))
 import tkinter as tk
 import ui_theme
@@ -27,7 +27,6 @@ pump(2); a.eng.freq = 7030000; a.eng.rig_ok = True; a.ui_q.put(('rig', None))
 a._update_found({'version': '99.0.0', 'page': 'x', 'setup_url': None, 'setup_name': 'x', 'size': 1}, True)
 shot('main')
 a.nb.select(1); shot('chat')
-a.nb.select(2); shot('contest')
-w = A.SetupWizard(a); shot('wiz0', w.w); w.step = 1; w.show(); shot('wiz1', w.w); w.step = 2; w.show(); shot('wiz2', w.w); w.close()
-d = A.SettingsDialog(a); shot('settings', d.w)
+w = A.SetupWizard(a); w.step = 2; w.c['profile'] = 'digirig_hf'; w.show(); shot('wiz2', w.w); w.step = 3; w.show(); shot('wiz3', w.w); w.close()
+d = A.SettingsDialog(a); pump(.3); [n.select(3) for n in d.w.winfo_children() if n.winfo_class() == 'TNotebook']; shot('settings', d.w)
 os._exit(0)
