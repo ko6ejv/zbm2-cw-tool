@@ -69,6 +69,19 @@ Releases: see the [Code signing policy](#code-signing-policy). A portable zip is
 
 **Updates:** the app checks GitHub when it starts. When a new version is out, an orange **NEW VERSION - click to update** button shows under the title: one click downloads and installs it (settings and log are kept) and the app reopens. On the uConsole / Raspberry Pi it runs `git pull` and restarts. HELP > **Check for updates** checks by hand; turn the startup check off in Rig Setup.
 
+### Mac (beta)
+**New in 3.9.0 and not yet tried with a real radio on a Mac.** The app, decoder and simulator are tested on Macs for every change. If you try it with your radio, please [say how it went](https://github.com/ko6ejv/zbm2-cw-tool/issues), good or bad.
+
+macOS 14 (Sonoma) or newer. Pick the one for your Mac (Apple menu > About This Mac shows the chip):
+- **[Apple Silicon: M1 or newer (ZBM2-CW-Tool-Mac-Apple-Silicon.dmg)](https://github.com/ko6ejv/zbm2-cw-tool/releases/latest/download/ZBM2-CW-Tool-Mac-Apple-Silicon.dmg)**
+- **[Intel (ZBM2-CW-Tool-Mac-Intel.dmg)](https://github.com/ko6ejv/zbm2-cw-tool/releases/latest/download/ZBM2-CW-Tool-Mac-Intel.dmg)**
+
+1. Open the download and drag **ZBM2 CW Tool** onto **Applications**.
+2. Open it. macOS says it can't check the app, because it isn't signed with a paid Apple certificate yet. Press **Done**, then go to **System Settings > Privacy & Security**, scroll down and press **Open Anyway**. Only needed once per version.
+3. Say **Allow** when it asks for the microphone. That is how macOS treats every sound input, your radio's sound card included. Said no by accident? **System Settings > Privacy & Security > Microphone**.
+
+Python, the decoder and Hamlib are inside, so there's nothing else to install. Ports show up as `/dev/cu.usbserial-...` or `/dev/cu.SLAB_USBtoUART` instead of COM7. Cmd+1 ... Cmd+8 work as F1 ... F8. Settings and log live in `~/Library/Application Support/ZBM2 CW Tool`. To update, download the new .dmg and replace the app.
+
 ### ClockworkPi uConsole (CM4 / CM5) / Raspberry Pi
 <p align="center"><img src="docs/banner-uconsole.svg" alt="ZBM2 CW Tool - uConsole edition" width="100%"></p>
 
@@ -114,9 +127,9 @@ It installs everything (Python, the neural decoder, Hamlib, serial-port access) 
 Any other radio Hamlib knows (hundreds) works too: pick "Other" and the connection type.
 
 ### Updating Hamlib (any version of the app)
-**Rig Setup > Update Hamlib** downloads the newest official Hamlib from github.com/Hamlib, checks it against Hamlib's published SHA-256, and installs it in the app's own folder - no admin rights, your old Hamlib stays. On Windows that's a 3 MB download; on Linux / Raspberry Pi it is built from source (about 15 minutes on a CM4; needs `sudo apt install build-essential` once). From a terminal: `python hamlibupd.py`. The Setup Wizard offers the same thing as **Install Hamlib now** when no Hamlib is found. OmniRig users: OmniRig is still supported (Windows); update it from its own site, there's a button in Rig Setup.
+**Rig Setup > Update Hamlib** downloads the newest official Hamlib from github.com/Hamlib, checks it against Hamlib's published SHA-256, and installs it in the app's own folder - no admin rights, your old Hamlib stays. On Windows that's a 3 MB download; on Linux / Raspberry Pi / Mac it is built from source (about 15 minutes on a CM4; needs `sudo apt install build-essential` once, or `xcode-select --install` on a Mac). From a terminal: `python hamlibupd.py`. The Setup Wizard offers the same thing as **Install Hamlib now** when no Hamlib is found. OmniRig users: OmniRig is still supported (Windows); update it from its own site, there's a button in Rig Setup.
 
-### From source (Windows / Linux; macOS should work but is untested)
+### From source (Windows / Linux / Mac)
 ```
 # Windows
 install.bat      (once)
@@ -124,6 +137,10 @@ start.bat
 
 # Linux
 sudo apt install python3-venv python3-tk libportaudio2
+./start.sh
+
+# Mac (Homebrew)
+brew install python-tk hamlib
 ./start.sh
 ```
 Needs Python 3.10+. On Linux, add yourself to the `dialout` group for serial ports: `sudo usermod -aG dialout $USER`.
@@ -186,6 +203,7 @@ Windows releases are being set up for signing: *Free code signing provided by [S
 ## Credits
 - CW decoding model: **DeepCW** by e04 ([deepcw-engine](https://github.com/e04/deepcw-engine)), MIT. Model in `models/`, license in `models/DEEPCW_LICENSE.txt`; stitching code vendored in `deepcw_engine.py`.
 - Font: **Px437 IBM VGA 8x16** from *The Ultimate Oldschool PC Font Pack* by VileR ([int10h.org](https://int10h.org/oldschool-pc-fonts/)), CC BY-SA 4.0. See `fonts/`.
+- The Mac app includes unmodified **Hamlib** programs (`rigctld`, `rigctl`: GPL; library: LGPL), built from the official source at [github.com/Hamlib/Hamlib](https://github.com/Hamlib/Hamlib/releases).
 - Hamlib, TrustedQSL, GridTracker, QRZ.com and HamQTH are their respective owners' projects.
 
 ZBM2® is a trademark of ZBM2 Industries.

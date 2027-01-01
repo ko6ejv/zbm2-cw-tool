@@ -290,9 +290,14 @@ def test_text_scales_with_window(app):
     import ui_theme
     a, root = app, app.root
     f = ui_theme.F(-16)
-    root.geometry('1720x720'); pump(root, 0.5)
+    w, h = 1720, 720
+    if sys.platform == 'darwin':                     # macOS never lets a window outgrow the screen: start smaller
+        w, h = root.winfo_screenwidth() // 2, (root.winfo_screenheight() - 120) // 2
+        root.minsize(200, 200)
+        a._base_wh = (w, h)
+    root.geometry(f'{w}x{h}+0+30'); pump(root, 0.5)
     small = f.actual('size')
-    root.geometry('3440x1400'); pump(root, 0.5)
+    root.geometry(f'{w * 2}x{h * 2 - 40}+0+30'); pump(root, 0.5)
     assert abs(f.actual('size')) > abs(small)
     assert not a._errors, a._errors
 
@@ -776,3 +781,54 @@ def test_wizard_rtl_sdr_receive_only(app, monkeypatch):
     finally:
         w.close()
     assert not a._errors, a._errors
+
+
+def test_mac_button_acts_like_a_button(app):
+    import ui_theme
+    hits = []
+    b = ui_theme.MacButton(app.root, text='GO', command=lambda: hits.append(1), bg='#000000', fg='#ffb000',
+                           activebackground='#ff8c00', relief='flat')
+    b.pack()
+    app.root.update()
+    b.event_generate('<Enter>')
+    assert str(b.cget('state')) == 'active'
+    b.event_generate('<ButtonRelease-1>', x=2, y=2)
+    b.event_generate('<Leave>')
+    assert hits == [1] and str(b.cget('state')) == 'normal'
+    b.event_generate('<ButtonRelease-1>', x=-50, y=2)          # let go outside: no click
+    b.config(state='disabled')
+    b.invoke()
+    assert hits == [1]
+    b.config(command=lambda: hits.append(2), state='normal')
+    b.invoke()
+    assert hits == [1, 2]
+
+
+def test_mac_menubutton_drops_its_menu(app, monkeypatch):
+    import ui_theme
+    b = ui_theme.MacMenubutton(app.root, text='WHERE?', bg='#000000', fg='#ffb000')
+    m = tk.Menu(b, tearoff=0)
+    b['menu'] = m
+    got = []
+    monkeypatch.setattr(m, 'tk_popup', lambda x, y: got.append((x, y)))
+    b.invoke()
+    assert len(got) == 1
+
+
+def test_contest_tab_opens_without_a_name(app):
+    app.cfg['name'] = ''
+    app.nb.select(2)
+    pump(app.root, 0.3)
+    assert 'contest' in app.tabs
+    assert not app._errors, app._errors
+
+
+@pytest.mark.skipif(sys.platform != 'darwin', reason='Mac only')
+def test_mac_bundled_font_loads():
+    import subprocess                                          # like main.py: fonts first, then the first window
+    code = ("import sys, tkinter as tk, tkinter.font as tf; sys.path.insert(0, sys.argv[1]); sys.argv[0] = "
+            "sys.argv[1] + '/main.py'; import macos, ui_theme; print(macos.load_font(sys.argv[1] + "
+            "'/fonts/Px437_IBM_VGA_8x16.ttf')); ui_theme.load_fonts(); r = tk.Tk(); "
+            "print(ui_theme.UI in tf.families(r), tf.Font(family=ui_theme.UI, size=-16).actual())")
+    out = subprocess.run([sys.executable, '-c', code, ROOT], capture_output=True, text=True, timeout=60)
+    assert out.stdout.startswith('True\nTrue'), out.stdout + out.stderr

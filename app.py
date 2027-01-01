@@ -10,6 +10,7 @@ import tkinter as tk
 import numpy as np
 from tkinter import ttk, messagebox
 
+import macos
 import rigcontrol as RC
 import qso as Q
 import plain as PL
@@ -248,7 +249,8 @@ class App:
         fcen.bind('<Configure>', self._fit_freq)
         Tip(self.lbl_freq, 'Radio frequency (MHz.kHz.Hz), read by CAT.\nTUNE FROM HERE: roll the mouse wheel '
                            '(hold Shift for 1 kHz steps), use the arrow buttons below, or click the number and '
-                           'type a frequency. Keys: Ctrl+Left/Right and Ctrl+Up/Down.')
+                           'type a frequency. Keys: ' + ('Left/Right arrows (Shift = 1 kHz).' if macos.MAC else
+                                                         'Ctrl+Left/Right and Ctrl+Up/Down.'))
         # manual tuning for remote operators (no VFO knob in reach)
         tb = tk.Frame(fcen, bg=BG)
         tb.place(relx=0.5, rely=1.0, anchor='s')
@@ -529,7 +531,8 @@ class App:
             v.bind('<Enter>', lambda e, w=v: w.config(bg=FG), add='+')
             v.bind('<Leave>', lambda e, w=v: w.config(bg=ACC), add='+')
             self.root.bind(f'<F{i + 2}>', lambda e, kk=kind: self.send_macro(kk))
-            self.root.bind(f'<Control-Key-{i + 2}>', lambda e, kk=kind: self.send_macro(kk))   # no-F-key keyboards
+            for mod in MODS:                                                     # no-F-key keyboards
+                self.root.bind(f'<{mod}-Key-{i + 2}>', lambda e, kk=kind: self.send_macro(kk))
         free = tk.Frame(left, bg=BG)
         tk.Label(free, text='TYPE+ENTER>', bg=BG, fg=DIM, font=F(-16)).pack(side='left')
         self.v_free = caps(tk.StringVar())
@@ -621,11 +624,13 @@ class App:
         self.status.pack(fill='x', side='bottom', before=main)
 
         r.bind('<F1>', lambda e: self._f1())
-        r.bind('<Control-Key-1>', lambda e: self._f1())
         r.bind('<Escape>', lambda e: self.stop_tx())
-        r.bind('<Control-l>', lambda e: self.log_qso())
-        r.bind('<Control-n>', lambda e: self.new_qso())
+        for mod in MODS:
+            r.bind(f'<{mod}-Key-1>', lambda e: self._f1())
+            r.bind(f'<{mod}-l>', lambda e: self.log_qso())
+            r.bind(f'<{mod}-n>', lambda e: self.new_qso())
         r.protocol('WM_DELETE_WINDOW', self.quit)
+        macos.hook_app(r, self.quit)                      # Cmd+Q: same clean shutdown (PTT off, settings saved)
         self._refresh_station()
         self._refresh_suggestion(force=True)
 
@@ -1445,7 +1450,7 @@ class App:
                 from alerts import Alert
                 self.show_alert(Alert(code='LOG', severity='warn', reply='', label='CONTACT COMPLETE',
                                       plain=f'Your contact with {q.call} is complete.',
-                                      action='press LOG (Ctrl+L) to save it in your log'), preload=False)
+                                      action='press LOG (' + MOD_NAME + '+L) to save it in your log'), preload=False)
 
     def _offer_log(self, snap):
         if (snap['call'], snap['time_on']) in self._logged_keys:
@@ -2222,6 +2227,18 @@ class App:
         self.root.destroy()
 
 
+MODS = ('Control', 'Command') if macos.MAC else ('Control',)      # shortcut keys; both work on a Mac
+MOD_NAME = 'Cmd' if macos.MAC else 'Ctrl'
+SOUND_PANEL = {'nt': 'Windows Sound settings'}.get(os.name, 'Audio MIDI Setup' if macos.MAC else '')
+
+
+def open_sound_panel():
+    if macos.MAC:
+        macos.open_sound()
+    elif os.name == 'nt':
+        os.system('start mmsys.cpl')
+
+
 CAT_CHOICES = [('hamlib_launch', 'Hamlib - this app starts rigctld (pick radio + COM)'),
                ('hamlib_existing', 'Hamlib - connect to my running rigctld'),
                ('omnirig', 'OmniRig'),
@@ -2456,11 +2473,13 @@ class SettingsDialog:
         bf.pack(side='bottom', fill='x')
         self.lbl_save = tk.Label(bf, text='Changes take effect when you press SAVE.', bg=PANEL, fg=DIM, font=F(-16))
         self.lbl_save.pack(side='left', padx=12)
-        ttk.Button(bf, text='SAVE  (Ctrl+S)', style='Send.TButton', command=self.save).pack(side='right', padx=10,
+        ttk.Button(bf, text=f'SAVE  ({MOD_NAME}+S)', style='Send.TButton', command=self.save).pack(side='right', padx=10,
                                                                                          pady=8, ipadx=10, ipady=4)
         ttk.Button(bf, text='CANCEL  (Esc)', command=self.cancel).pack(side='right', pady=8, ipadx=6, ipady=4)
         w.bind('<Control-s>', lambda e: self.save())
         w.bind('<Control-S>', lambda e: self.save())
+        if macos.MAC:
+            w.bind('<Command-s>', lambda e: self.save())
         w.bind('<Escape>', lambda e: self.cancel())
         self.ins = [''] + dev_labels('input')
         self.outs = [''] + dev_labels('output')
@@ -2618,8 +2637,8 @@ class SettingsDialog:
                     self.c.get('listen_out', ''), width=50)
         r = tk.Frame(t, bg=BG)
         r.pack(fill='x', padx=10, pady=8)
-        ttk.Button(r, text='Windows Sound settings', command=lambda: os.system('start mmsys.cpl')
-                   if os.name == 'nt' else None).pack(side='left')
+        if SOUND_PANEL:
+            ttk.Button(r, text=SOUND_PANEL, command=open_sound_panel).pack(side='left')
         tk.Label(r, text='  Set the radio\'s sound card RX level so the RX bar sits in the middle (no CLIP).',
                  bg=BG, fg=DIM).pack(side='left')
 
@@ -2645,7 +2664,7 @@ class SettingsDialog:
         self._entry(t, 'earcon_pitch', 'Earcon pitch Hz (differs from RX)', width=6)
         self._entry(t, 'earcon_wpm', 'Earcon character speed WPM', width=6)
         self._entry(t, 'earcon_vol', 'Earcon volume 0-1', width=6)
-        self._check(t, 'earcon_speak', 'Also say the letter out loud (Windows)')
+        self._check(t, 'earcon_speak', 'Also say the letter out loud (Windows / Mac)')
         tk.Label(t, text='Your rag-chew profile (CHAT tab quick buttons):', bg=BG, fg=ACC,
                  font=F(-16)).pack(anchor='w', padx=10, pady=(10, 2))
         self._entry(t, 'chat_rig', 'My rig (e.g. FTX1)')
@@ -2690,7 +2709,7 @@ class SettingsDialog:
         ttk.Button(r, text='Test lookup (W1AW)', command=self._test_lookup).pack(side='left')
         self.lbl_on = tk.Label(r, text='', bg=BG, fg=ACC, font=F(-16))
         self.lbl_on.pack(side='left', padx=8)
-        tk.Label(t, text='Passwords go in the Windows Credential Manager (or config.json on this PC if there '
+        tk.Label(t, text='Passwords go in the ' + ('Mac Keychain' if macos.MAC else 'Windows Credential Manager') + ' (or config.json on this PC if there '
                          'is no credential store).', bg=BG, fg=DIM,
                  font=F(-16)).pack(anchor='w', padx=10)
 
@@ -2836,7 +2855,7 @@ class SettingsDialog:
 
     def _browse(self):
         from tkinter import filedialog
-        d = filedialog.askdirectory(parent=self.w, title='Folder containing rigctld.exe')
+        d = filedialog.askdirectory(parent=self.w, title='Folder containing rigctld')
         if d:
             self.v['hamlib_dir'].set(d)
             self._load_models()
@@ -3034,11 +3053,11 @@ QUICK_START = [
     ('MAKING A CONTACT', [
         'The NEXT box writes your reply for you. F1 sends it at their speed (Match their speed).',
         'F2 CQ   F3 answer   F4 report   F5 73   F6 AGN?   F7 QRS (slower)   F8 your call.',
-        'No F-keys (uConsole, small keyboards)? Ctrl+1 ... Ctrl+8 do the same as F1 ... F8.',
+        f'No F-keys (uConsole, Mac, small keyboards)? {MOD_NAME}+1 ... {MOD_NAME}+8 do the same as F1 ... F8.',
         'BAND list next to the frequency changes band by CAT (back to where you were on it). TUNE starts the\n'
         "    radio's antenna tuner. BANDS dots: green good, yellow fair, red poor (day / night).",
         'The dits and dahs over the spectrum: orange = what you are hearing, red = what you are sending.',
-        'Esc stops sending. LOG (Ctrl+L) saves the QSO; NEW (Ctrl+N) starts the next one.',
+        f'Esc stops sending. LOG ({MOD_NAME}+L) saves the QSO; NEW ({MOD_NAME}+N) starts the next one.',
         'Nothing transmits until you press a key. The License guard checkbox (top right) keeps you inside your\n'
         '    class\'s CW segments; untick it only if you know your privileges (a red GUARD OFF shows).',
     ]),
@@ -3432,7 +3451,7 @@ class SetupWizard:
             if not bindir:
                 self.p('[!!] Hamlib isn\'t installed. It\'s the free radio-control program most ham software uses. '
                        'Press Install Hamlib now (downloads the official release, about 3 MB on Windows; on Linux '
-                       'it is built, about 15 minutes on a Raspberry Pi).', TX, 11)
+                       'and Mac it is built, about 15 minutes on a Raspberry Pi).', TX, 11)
                 self.lbl_hl = tk.Label(self.body, text='', bg=BG, fg=ACC, font=F(-16), anchor='w')
                 bi = ttk.Button(self.body, text='Install Hamlib now', command=lambda: self._install_hamlib(bi))
                 bi.pack(anchor='w', pady=4)
@@ -3482,8 +3501,9 @@ class SetupWizard:
         self.field('audio_in', 'Sound from radio', 'radio -> PC', 48, ins)
         self.field('audio_out', 'Sound to radio', 'PC -> radio (for tone CW)', 48, outs)
         self.p('Tip: the radio\'s sound card is usually called "USB Audio CODEC" (Yaesu / Icom) or '
-               '"USB PnP Sound Device" (DigiRig). Pick the [MME] one if unsure. Pro tip: rename them in '
-               'Windows Sound settings to short names like FTXmic / FTXspk so they\'re easy to spot.')
+               '"USB PnP Sound Device" (DigiRig).' + (
+                   ' Pick the [MME] one if unsure. Pro tip: rename them in Windows Sound settings to short '
+                   'names like FTXmic / FTXspk so they\'re easy to spot.' if os.name == 'nt' else ''))
         ttk.Button(self.body, text='Refresh', command=lambda: (self._sync(), self.show())).pack(anchor='w')
 
     def _step2_mic(self):
@@ -3506,7 +3526,7 @@ class SetupWizard:
                    'HF uses direct sampling, so an HF antenna on the SDR port hears 40 m / 20 m CW.', FG, 11)
         else:
             self.p('[!!] rtl_fm is not installed. On the uConsole: hconsole --only sdr   '
-                   '(other Linux: sudo apt install rtl-sdr). Then run this wizard again.', TX, 11)
+                   '(other Linux: sudo apt install rtl-sdr; Mac: brew install librtlsdr). Then run this wizard again.', TX, 11)
         f = int(self.c.get('sdr_freq') or 0) or 7_030_000
         self.v.setdefault('sdr_mhz', tk.StringVar(value=f'{f / 1e6:.4f}'))
         self.field('sdr_mhz', 'Start on (MHz)', 'e.g. 7.030 or 14.050', 12)
@@ -3562,13 +3582,16 @@ class SetupWizard:
                    'W1AW sends code practice on a schedule (arrl.org -> W1AW). Turn off any noise blanker '
                    'for now.', FG, 11)
         self.p('The bar should sit in the GREEN middle. If it says CLIP, turn the level down in '
-               'Windows Sound settings (or the radio\'s USB OUT level menu). If it says low, turn it up.')
+               f'{SOUND_PANEL or "your sound settings"} (or the radio\'s USB OUT level menu). If it says low, turn it up.')
         self.cv = tk.Canvas(self.body, width=600, height=26, bg='#000000', highlightthickness=0)
         self.cv.pack(anchor='w', pady=6)
         self.lbl_l = tk.Label(self.body, text='', bg=BG, fg=FG, font=F(-16))
         self.lbl_l.pack(anchor='w')
-        ttk.Button(self.body, text='Open Windows Sound settings',
-                   command=lambda: os.system('start mmsys.cpl') if os.name == 'nt' else None).pack(anchor='w', pady=4)
+        if macos.MAC:
+            self.p('Bar flat at zero? macOS may be blocking sound: System Settings > Privacy & Security > '
+                   'Microphone, switch ZBM2 CW Tool on, then reopen the app.')
+        if SOUND_PANEL:
+            ttk.Button(self.body, text=f'Open {SOUND_PANEL}', command=open_sound_panel).pack(anchor='w', pady=4)
         tk.Label(self.body, text='What we\'re hearing:', bg=BG, fg=DIM).pack(anchor='w', pady=(10, 0))
         self.lbl_rx = tk.Label(self.body, text='', bg='#000000', fg=RX, font=F(-24),
                                anchor='w', width=60, height=3, justify='left', wraplength=680)
@@ -3700,7 +3723,7 @@ class SetupWizard:
             'Press F1 to send it.',
             '3.  When they reply, their name, signal report and location fill in on the right. '
             'NEXT becomes your report - press F1 again.',
-            '4.  When they say 73 (= "best regards"), NEXT becomes your goodbye. F1. Then Ctrl+L to log it.',
+            f'4.  When they say 73 (= "best regards"), NEXT becomes your goodbye. F1. Then {MOD_NAME}+L to log it.',
             '',
             'Anything wrong? Press Esc to stop transmitting instantly.',
             'Want them to slow down? Press F7 (QRS = "please send slower") or set the +/- speed box to -3.',
@@ -3751,7 +3774,7 @@ class TourWindow:
              'Click a box to fix anything.'),
             (a._sug, 'Your reply', 'NEXT is the reply we suggest. Press F1 (or SEND) to send it. '
              'Esc stops sending immediately.'),
-            (a._qso_btns, 'Save the contact', 'When you are done, press LOG (Ctrl+L). NEW starts the next contact.'),
+            (a._qso_btns, 'Save the contact', f'When you are done, press LOG ({MOD_NAME}+L). NEW starts the next contact.'),
             (a.btn_help, 'Help is always here', 'HELP has a one-page guide. Hover the mouse over anything for a '
              'short explanation. Try SIM first: practice stations answer you and nothing goes on the air.'),
         ]

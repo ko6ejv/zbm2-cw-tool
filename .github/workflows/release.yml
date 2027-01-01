@@ -1,5 +1,5 @@
 name: Release
-# Builds the Windows installer + a portable zip and attaches them to a GitHub Release named after
+# Builds the Windows installer + a portable zip and the Mac .dmg files, and attaches them to a GitHub Release named after
 # __version__ in config.py. Runs when a v* tag is pushed, when config.py changes on main (bump the
 # version to publish a new release), or by hand from the Actions tab.
 on:
@@ -13,6 +13,8 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
+    outputs:
+      v: ${{ steps.ver.outputs.v }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -71,3 +73,26 @@ jobs:
             installer/Output/*.exe
             *.zip
           generate_release_notes: true
+
+  # After Windows, so a Mac problem can never hold up the Windows release.
+  mac:
+    needs: windows
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        os: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: tools/build_mac.sh
+        env:
+          ZBM2_GITHUB_TOKEN: ${{ github.token }}
+      - run: tools/check_mac.sh
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ needs.windows.outputs.v }}
+          files: dist/*.dmg

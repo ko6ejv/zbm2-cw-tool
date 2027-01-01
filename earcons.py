@@ -3,6 +3,8 @@
 Played at real character speed with Farnsworth spacing, on the PC speakers
 (sidetone device) at a different pitch from the radio audio.
 """
+import subprocess
+import sys
 import threading
 import time
 
@@ -66,6 +68,9 @@ class Earcons:
 
     @staticmethod
     def _say(txt):
+        if sys.platform == 'darwin':
+            subprocess.run(['say', ' '.join(txt.strip('<>'))], timeout=20)
+            return
         try:                                   # Windows SAPI voice, optional
             import win32com.client
             win32com.client.Dispatch('SAPI.SpVoice').Speak(' '.join(txt.strip('<>')))

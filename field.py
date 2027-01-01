@@ -4,6 +4,7 @@ fails quietly: a desktop with none of this hardware just never sees it."""
 import glob
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -50,7 +51,19 @@ def battery():
             return int(s.BatteryLifePercent), s.ACLineStatus == 1
         except Exception:
             return None
+    if sys.platform == 'darwin':
+        try:
+            return parse_pmset(subprocess.run(['pmset', '-g', 'batt'], capture_output=True, text=True,
+                                              timeout=5).stdout)
+        except (OSError, subprocess.SubprocessError):
+            return None
     return None
+
+
+def parse_pmset(text):
+    """macOS `pmset -g batt` -> (percent, plugged in) or None (desktop Mac: no battery line)."""
+    m = re.search(r'InternalBattery.*?(\d+)%', text)
+    return (min(100, int(m.group(1))), "'AC Power'" in text) if m else None
 
 
 # ---------------- GPS -> grid square ----------------

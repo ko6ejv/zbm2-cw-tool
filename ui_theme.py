@@ -4,6 +4,8 @@ import sys
 import tkinter as tk
 from tkinter import ttk
 
+import macos
+
 HERE = os.path.dirname(os.path.abspath(sys.argv[0]))
 RES = getattr(sys, '_MEIPASS', HERE)
 
@@ -96,8 +98,12 @@ def px(n):
 
 
 def load_fonts():
-    """Register bundled fonts (Windows: this process only; Linux/macOS: user font folder)."""
+    """Register bundled fonts (Windows / macOS: this process only; Linux: user font folder)."""
     fdir = os.path.join(RES, 'fonts')
+    if macos.MAC:
+        names = [f for f in sorted(os.listdir(fdir)) if f.endswith('.ttf')] if os.path.isdir(fdir) else []
+        if names and all([macos.load_font(os.path.join(fdir, f)) for f in names]):
+            return                          # otherwise copy them, like Linux
     if os.name != 'nt':
         import shutil
         import subprocess
@@ -180,6 +186,10 @@ def apply_theme(root):
     root.option_add('*Spinbox.highlightThickness', 1)
     root.option_add('*Spinbox.highlightBackground', DIM)
     root.option_add('*Spinbox.font', F(-16))
+    root.option_add('*Spinbox.disabledBackground', BG)
+    if macos.MAC:                                    # labels with no font of their own: not the Mac system font
+        root.option_add('*Label.font', F(-16))
+    root.option_add('*Text.highlightBackground', DIM)
     root.option_add('*Spinbox.insertBackground', FG)
     root.option_add('*Scale.font', F(-16))
     root.option_add('*Scale.activeBackground', ACC)
@@ -378,3 +388,68 @@ HELP = {
 }
 
 
+class MacButton(tk.Label):
+    """Flat tk.Button stand-in. The native Mac button ignores bg/fg: amber text on a white button."""
+    def __init__(self, master=None, command=None, **kw):
+        self._command, self._off = command, None
+        for k in ('overrelief', 'default', 'repeatdelay', 'repeatinterval'):
+            kw.pop(k, None)
+        super().__init__(master, **kw)
+        self.bind('<Enter>', self._enter)
+        self.bind('<Leave>', self._leave)
+        self.bind('<ButtonRelease-1>', self._release)
+
+    def _enter(self, _e=None):
+        if str(self.cget('state')) != 'disabled':
+            self._off = str(self.cget('state'))
+            tk.Label.configure(self, state='active')
+
+    def _leave(self, _e=None):
+        if self._off is not None:
+            if str(self.cget('state')) == 'active':
+                tk.Label.configure(self, state=self._off)
+            self._off = None
+
+    def _release(self, e):
+        if 0 <= e.x < self.winfo_width() and 0 <= e.y < self.winfo_height():
+            self.invoke()
+
+    def invoke(self):
+        if str(self.cget('state')) != 'disabled' and self._command:
+            return self._command()
+
+    def configure(self, cnf=None, **kw):
+        if isinstance(cnf, dict):
+            kw, cnf = {**cnf, **kw}, None
+        if 'command' in kw:
+            self._command = kw.pop('command')
+            if not kw:
+                return None
+        return super().configure(cnf, **kw)
+    config = configure
+
+
+class MacMenubutton(MacButton):
+    """Same idea for tk.Menubutton: a click drops the menu down underneath."""
+    def __init__(self, master=None, menu=None, **kw):
+        self._menu = menu
+        super().__init__(master, command=self._drop, **kw)
+
+    def _drop(self):
+        if self._menu:
+            self._menu.tk_popup(self.winfo_rootx(), self.winfo_rooty() + self.winfo_height())
+
+    def configure(self, cnf=None, **kw):
+        if isinstance(cnf, dict):
+            kw, cnf = {**cnf, **kw}, None
+        if 'menu' in kw:
+            self._menu = kw.pop('menu')
+            if not kw:
+                return None
+        return super().configure(cnf, **kw)
+    config = configure
+
+
+if macos.MAC:
+    tk.Button = MacButton
+    tk.Menubutton = MacMenubutton
