@@ -710,6 +710,8 @@ class Engine:
         rig = self.rig
         if not hasattr(rig, 'cmd'):
             return False, 'no CAT tuner command (needs Hamlib CAT)'
+        if getattr(rig, 'no_levels', False):
+            return False, 'no CAT tuner'                   # truSDX: an unknown command can stall CAT
         from radios import RADIOS
         r = RADIOS.get(self.cfg.get('radio') or '') or RADIOS.get(self.cfg.get('rig_model_name') or '')
         if not r:                                          # set up before radio presets existed: match the model

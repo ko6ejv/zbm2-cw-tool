@@ -4,12 +4,13 @@ Keying (cfg 'key_method'):
   rigkeyer - text goes to the radio's internal keyer via CAT (Hamlib send_morse)
   serial   - software-timed DTR or RTS on a COM port
   audio    - shaped sine tones into the rig's USB audio (rig in DATA-U / USB)
-PTT (cfg 'ptt_method'):  CAT | RTS | DTR | VOX   (break-in CW usually needs none)
+PTT (cfg 'ptt_method'):  CAT | RTS | DTR | CM108 (DigiRig Lite) | VOX   (break-in CW usually needs none)
 """
 import threading
 import time
 import queue
 
+import cm108
 from morse import tokenize, code_for
 
 # ---------------- serial lines (shared per COM port) ----------------
@@ -145,6 +146,8 @@ class Transmitter:
 
     def configure(self, rig, cfg, audio_dev=None):
         self.rig, self.cfg, self.audio_dev = rig, dict(cfg), audio_dev
+        if cfg.get('ptt_method') == 'CM108':
+            self._safe_unkey()               # the pin outlives the app: free a radio left keyed by a crash
 
     def send(self, text):
         self.abort.clear()
@@ -184,10 +187,12 @@ class Transmitter:
             self.rig.ptt(on)
         elif m in ('RTS', 'DTR'):
             get_port(self.cfg['ptt_port']).set(m, on)
+        elif m == 'CM108':
+            cm108.ptt(on)
 
     def _ptt_used(self):
         km = self.cfg.get('key_method', 'rigkeyer')
-        return km == 'audio' or (km == 'serial' and self.cfg.get('ptt_method') in ('CAT', 'RTS', 'DTR'))
+        return km == 'audio' or (km == 'serial' and self.cfg.get('ptt_method') in ('CAT', 'RTS', 'DTR', 'CM108'))
 
     def _key_on(self):
         if self._ptt_used():

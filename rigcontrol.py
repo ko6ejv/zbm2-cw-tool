@@ -118,13 +118,14 @@ class HamlibRig(NoRig):
     def __init__(self, host='127.0.0.1', port=4532, launch=False, bindir='', model=1,
                  com='COM7', baud=38400, data_bits='Default', stop_bits='Default',
                  handshake='Default', dtr_state='Default', rts_state='Default',
-                 ptt_type='RIG', ptt_port='', timeout=2.0):
+                 ptt_type='RIG', ptt_port='', quirks='', timeout=2.0):
         self.addr = (host, int(port))
         self.launch = launch
         self.bindir, self.model, self.com, self.baud = bindir, int(model), com, int(baud)
         self.data_bits, self.stop_bits, self.handshake = data_bits, stop_bits, handshake
         self.dtr_state, self.rts_state = dtr_state, rts_state
         self.ptt_type, self.ptt_port = ptt_type, ptt_port
+        self.quirks = quirks or ''
         self.timeout = timeout
         self.sock = None
         self.proc = None
@@ -262,13 +263,24 @@ class HamlibRig(NoRig):
         return self.cmd(f'F {int(hz)}')[1] == 0
 
     def set_data_mode(self):
+        if self.no_levels:                          # truSDX has no data mode: plain USB carries tone CW
+            return self.cmd('M USB 0')[1] == 0
         return self.cmd('M PKTUSB 0')[1] == 0
 
+    @property
+    def no_levels(self):
+        """Radios that answer '?;' to level queries, which stalls Hamlib CAT (truSDX)."""
+        return self.quirks == 'trusdx'
+
     def set_wpm(self, wpm):
+        if self.no_levels:
+            return False
         return self.cmd(f'L KEYSPD {int(round(wpm))}')[1] == 0
 
     def get_af(self):
         """Radio's AF (speaker volume) 0..1, or None if the rig can't report it."""
+        if self.no_levels:
+            return None
         f, r = self.cmd('l AF')
         if r != 0:
             return None
@@ -280,10 +292,14 @@ class HamlibRig(NoRig):
         return None
 
     def set_af(self, v):
+        if self.no_levels:
+            return False
         return self.cmd(f'L AF {max(0.0, min(1.0, float(v))):.2f}')[1] == 0
 
     def get_power(self):
         """RF output as a fraction of the radio's maximum (Hamlib RFPOWER), or None."""
+        if self.no_levels:
+            return None
         f, r = self.cmd('l RFPOWER')
         if r != 0:
             return None
@@ -295,6 +311,8 @@ class HamlibRig(NoRig):
         return None
 
     def set_power(self, frac):
+        if self.no_levels:
+            return False
         return self.cmd(f'L RFPOWER {max(0.0, min(1.0, float(frac))):.3f}')[1] == 0
 
     def send_text(self, text):
@@ -396,7 +414,8 @@ def make_rig(cfg):
                          com=cfg['cat_port'], baud=cfg['cat_baud'], data_bits=cfg['cat_databits'],
                          stop_bits=cfg['cat_stopbits'], handshake=cfg['cat_handshake'],
                          dtr_state=cfg['cat_dtr'], rts_state=cfg['cat_rts'],
-                         ptt_type=cfg.get('hamlib_ptt', 'RIG'), ptt_port=cfg.get('ptt_port', ''))
+                         ptt_type=cfg.get('hamlib_ptt', 'RIG'), ptt_port=cfg.get('ptt_port', ''),
+                         quirks=cfg.get('cat_quirks', ''))
     if b == 'hamlib_existing':
         # use the running rigctld; if nothing answers, start one with the radio settings
         return HamlibRig(cfg['rigctld_host'], cfg['rigctld_port'], launch='auto',
@@ -404,7 +423,8 @@ def make_rig(cfg):
                          com=cfg['cat_port'], baud=cfg['cat_baud'], data_bits=cfg['cat_databits'],
                          stop_bits=cfg['cat_stopbits'], handshake=cfg['cat_handshake'],
                          dtr_state=cfg['cat_dtr'], rts_state=cfg['cat_rts'],
-                         ptt_type=cfg.get('hamlib_ptt', 'RIG'), ptt_port=cfg.get('ptt_port', ''))
+                         ptt_type=cfg.get('hamlib_ptt', 'RIG'), ptt_port=cfg.get('ptt_port', ''),
+                         quirks=cfg.get('cat_quirks', ''))
     if b == 'omnirig':
         return OmniRigRig(cfg['omnirig_rig'])
     return NoRig()
@@ -419,3 +439,12 @@ def find_digirig():
             com = dev
             break
     return com, 'USB PnP Sound Device'
+
+
+def find_trusdx_port():
+    """COM port of a (tr)uSDX on its own USB-C (CH340 USB-serial chip), or ''."""
+    try:
+        from serial.tools import list_ports
+        return next((p.device for p in list_ports.comports() if p.vid == 0x1A86), '')
+    except Exception:
+        return ''

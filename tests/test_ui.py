@@ -783,6 +783,41 @@ def test_wizard_rtl_sdr_receive_only(app, monkeypatch):
     assert not a._errors, a._errors
 
 
+def test_wizard_trusdx_with_digirig_lite(app, monkeypatch):
+    import app as A
+    import cm108
+    import rigcontrol
+    monkeypatch.setattr(rigcontrol, 'find_trusdx_port', lambda: '/dev/ttyUSB0')
+    a = app
+    w = A.SetupWizard(a)
+
+    def words():
+        return ' '.join(str(c.cget('text')) for c in w.body.winfo_children() if 'text' in c.keys())
+    try:
+        w.step = 1
+        w.show()
+        w.v_radio.set('(tr)uSDX + Digirig Lite')
+        w.v_prof.set('digirig_hf')
+        assert w.check1() is None
+        w.step = 2
+        for state, says in (('ok', 'PTT ready'), ('denied', 'allow_ptt.sh'), ('missing', 'not found')):
+            monkeypatch.setattr(cm108, 'status', lambda: (state, ''))
+            w.show()
+            a.root.update()
+            assert says in words()
+        w.c['audio_in'] = w.c['audio_out'] = 'USB PnP Sound Device'
+        assert w.check2() is None and w.c['cat_backend'] == 'hamlib_launch'
+        w.v['cat_port'].set('')                             # radio's USB-C not connected: still able to send
+        w._sync()
+        w.c['audio_in'] = w.c['audio_out'] = 'USB PnP Sound Device'
+        assert w.check2() is None and w.c['cat_backend'] == 'none'
+        A.apply_profile(w.c, 'usbrig')                      # another radio: nothing of the Lite stays behind
+        assert w.c['ptt_method'] == 'VOX' and w.c['audio_out_ch'] == 'Both' and w.c['cat_dtr'] == 'Default'
+    finally:
+        w.close()
+    assert not a._errors, a._errors
+
+
 def test_mac_button_acts_like_a_button(app):
     import ui_theme
     hits = []

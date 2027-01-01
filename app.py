@@ -79,6 +79,10 @@ def apply_profile(cfg, key):
         cfg['rx_source'] = 'audio'
         if was == 'sdr':
             cfg['expert_mode'] = False
+    if cfg.get('cat_quirks') == 'trusdx':           # leaving a (tr)uSDX: its special settings go with it
+        cfg.update(cat_quirks='', cat_dtr='Default', cat_rts='Default')
+    if cfg.get('ptt_method') == 'CM108':
+        cfg['audio_out_ch'] = 'Both'
     hint = p.pop('audio_in_hint', None)
     if p.pop('digirig', False):
         com, snd = RC.find_digirig()
@@ -650,7 +654,7 @@ class App:
         elif pm in ('RTS', 'DTR'):
             ptt = f"{pm} {c.get('ptt_port') or c.get('cat_port') or '?'}"
         else:
-            ptt = pm
+            ptt = 'DigiRig Lite' if pm == 'CM108' else pm
         tx = ('MIC MODE - PC mic listens, you key' if c.get('mic_mode') else 'EXPERT - you key with your paddle') \
             if c.get('expert_mode') else f'key: {key} | PTT: {ptt}'
         self.lbl_station.config(text=f"{c['call'] or 'NO CALL'} ({c['license_class']}) | {c['grid']} | {c['rig_model_name']} | "
@@ -1144,7 +1148,8 @@ class App:
         Anyone mid-way through setting up a radio (CAT chosen) is never asked."""
         c = self.cfg
         if c.get('mic_offered') or c.get('mic_mode') or c.get('expert_mode') or not c.get('setup_done') \
-                or c.get('cat_backend', 'none') != 'none' or c.get('profile') == 'digirig_ht' or self._busy_modal():
+                or c.get('cat_backend', 'none') != 'none' or c.get('profile') == 'digirig_ht' \
+                or c.get('ptt_method') == 'CM108' or self._busy_modal():
             return
         try:
             from monitor import RADIO_CODEC_HINTS
@@ -2247,7 +2252,7 @@ KEY_CHOICES = [('rigkeyer', "Radio's internal keyer via CAT (Hamlib)"),
                ('serial', 'Serial port line (DTR or RTS)'),
                ('audio', 'Audio tones into rig (DATA-U / USB mode)')]
 PTT_CHOICES = [('VOX', 'None - radio break-in (CW) / VOX'), ('CAT', 'CAT command'),
-               ('RTS', 'RTS line'), ('DTR', 'DTR line')]
+               ('RTS', 'RTS line'), ('DTR', 'DTR line'), ('CM108', 'DigiRig Lite (sound chip)')]
 HS_CHOICES = [('Default', 'Default'), ('None', 'None'), ('Hardware', 'Hardware (RTS/CTS)'),
               ('XONXOFF', 'XON/XOFF')]
 
@@ -3438,7 +3443,9 @@ class SetupWizard:
                 self.lbl_hl.pack(anchor='w')
         ports = [f'{p}  {d}' for p, d in RC.list_com_ports()]
         ins, outs = dev_labels('input'), dev_labels('output')
-        if prof in ('digirig_hf', 'digirig_ht'):
+        if rad and rad.get('digirig_lite'):
+            self._lite_status()
+        elif prof in ('digirig_hf', 'digirig_ht'):
             com, _ = RC.find_digirig()
             self.p(('[OK] Found your DigiRig on ' + com) if com else
                    '[!!] DigiRig not found. Plug it in (USB), wait 10 seconds, then press Refresh. '
@@ -3489,10 +3496,17 @@ class SetupWizard:
         if self.c.get('key_method') == 'serial':
             self.field('key_port', 'CW keying COM port', 'Yaesu: pick "Standard" (the other one)', 40, ports)
         if prof == 'digirig_hf':
-            self.field('cat_port', 'DigiRig COM port', '', 40, ports)
-            self.field('cat_baud', 'Speed (baud)', 'must match the radio\'s CAT RATE menu (FT-857: 4800/9600)',
+            lite = bool(rad and rad.get('digirig_lite'))
+            if lite:
+                self.field('cat_port', 'Radio\'s own USB port', 'blank = its USB-C is not connected', 40, [''] + ports)
+            else:
+                self.field('cat_port', 'DigiRig COM port', '', 40, ports)
+            self.field('cat_baud', 'Speed (baud)', 'leave at 38400' if lite else
+                       'must match the radio\'s CAT RATE menu (FT-857: 4800/9600)',
                        10, ['4800', '9600', '19200', '38400'])
-            self.p('Radio model is set on the Advanced setup page (Radio / CAT tab) - default works for testing.')
+            self.p('Without the USB-C cable the app can\'t see your frequency, so staying inside your license '
+                   'privileges is up to you.' if lite else
+                   'Radio model is set on the Advanced setup page (Radio / CAT tab) - default works for testing.')
         if prof == 'digirig_ht':
             self.field('ptt_port', 'DigiRig COM port', 'PTT uses this', 40, ports)
         if prof == 'rigctld':
@@ -3505,6 +3519,23 @@ class SetupWizard:
                    ' Pick the [MME] one if unsure. Pro tip: rename them in Windows Sound settings to short '
                    'names like FTXmic / FTXspk so they\'re easy to spot.' if os.name == 'nt' else ''))
         ttk.Button(self.body, text='Refresh', command=lambda: (self._sync(), self.show())).pack(anchor='w')
+
+    def _lite_status(self):
+        import cm108
+        st, _ = cm108.status()
+        if st == 'denied':
+            self.p('[!!] Found your DigiRig Lite, but Linux won\'t let the app press its PTT, so the radio '
+                   'can\'t transmit. Run this once in a terminal, then press Refresh:', TX, 11)
+            self.p(cm108.ALLOW_CMD, FG, 11)
+
+            def copy():
+                self.w.clipboard_clear()
+                self.w.clipboard_append(cm108.ALLOW_CMD)
+            ttk.Button(self.body, text='Copy', command=copy).pack(anchor='w', pady=(0, 4))
+            return
+        self.p('[OK] Found your DigiRig Lite, PTT ready.' if st == 'ok' else
+               '[!!] DigiRig Lite not found. Plug it in (USB), wait 10 seconds, then press Refresh.',
+               RX if st == 'ok' else TX, 11)
 
     def _step2_mic(self):
         self.h1('No cable: listen through the microphone')
@@ -3552,6 +3583,8 @@ class SetupWizard:
             if not FLD.rtl_available():
                 return 'rtl_fm is not installed yet (uConsole: hconsole --only sdr).'
             return None
+        if self.c.get('ptt_method') == 'CM108':      # DigiRig Lite: CAT only when the radio's USB-C is in
+            self.c['cat_backend'] = 'hamlib_launch' if self.c.get('cat_port') else 'none'
         if hasattr(self, 'v_model') and self.v_model.get():
             m = re.search(r'#(\d+)\)', self.v_model.get())
             if m:
