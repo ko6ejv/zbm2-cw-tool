@@ -89,6 +89,8 @@ jobs:
         with:
           python-version: '3.12'
       - run: tools/build_mac.sh
+        env:
+          ZBM2_GITHUB_TOKEN: ${{ github.token }}
       - run: tools/check_mac.sh
       - uses: softprops/action-gh-release@v2
         with:

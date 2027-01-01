@@ -56,7 +56,10 @@ def vtuple(v):
 
 def latest():
     """-> (version, {asset name: url}) of the newest Hamlib release."""
-    with urllib.request.urlopen(urllib.request.Request(API, headers=UA), timeout=20) as r:
+    head = dict(UA)
+    if os.environ.get('ZBM2_GITHUB_TOKEN'):        # our own builds only: shared build machines hit GitHub's anonymous limit
+        head['Authorization'] = 'Bearer ' + os.environ['ZBM2_GITHUB_TOKEN']
+    with urllib.request.urlopen(urllib.request.Request(API, headers=head), timeout=20) as r:
         rel = json.load(r)
     return rel['tag_name'].lstrip('v'), {a['name']: a['browser_download_url'] for a in rel['assets']}
 
