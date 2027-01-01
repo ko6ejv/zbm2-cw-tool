@@ -5,7 +5,7 @@ import sys
 
 import macos
 
-__version__ = '3.9.0'
+__version__ = '3.9.1'
 
 macos.prepare()
 HERE = os.path.dirname(os.path.abspath(sys.argv[0]))
@@ -30,7 +30,7 @@ DEFAULTS = {
     # keying + PTT
     'key_method': 'rigkeyer',              # rigkeyer | serial | audio
     'key_port': '', 'key_line': 'DTR',
-    'ptt_method': 'VOX',                   # CAT | RTS | DTR | VOX(none / break-in)
+    'ptt_method': 'VOX',                   # CAT | RTS | DTR | CM108 (DigiRig Lite) | VOX(none / break-in)
     'ptt_port': '',
     # audio
     'audio_in': '', 'audio_in_ch': 'Left/Mono', 'rx_gain_db': 0, 'audio_out': '', 'audio_out_ch': 'Both',
@@ -132,6 +132,8 @@ def load_cfg():
     old = cfg.pop('tx_mode', None)          # migrate v1 config
     if old:
         cfg['key_method'] = {'rigctld': 'rigkeyer'}.get(old, old)
+    if cfg.get('hamlib_ptt') == 'CM108':    # early DigiRig Lite setup went through Hamlib (Linux only)
+        cfg['hamlib_ptt'], cfg['ptt_method'] = 'RIG', 'CM108'
     return cfg
 
 

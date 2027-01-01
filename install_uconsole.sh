@@ -72,6 +72,7 @@ fi
 
 say "5/6  Serial port + audio permissions"
 sudo usermod -aG dialout,audio "$USER"
+bash tools/allow_ptt.sh        # DigiRig Lite push-to-talk
 
 say "6/6  Desktop launcher"
 chmod +x start.sh

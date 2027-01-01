@@ -4,4 +4,5 @@ pyserial
 keyring
 onnxruntime
 pywin32; sys_platform == "win32"
+hidapi; sys_platform == "win32" or sys_platform == "darwin"
 certifi

@@ -2,6 +2,7 @@
 import difflib
 import os
 import sys
+import threading
 
 import numpy as np
 import pytest
@@ -318,15 +319,14 @@ def test_trusdx_digirig_lite_preset(monkeypatch):
     import radios
     import rigcontrol
     from config import DEFAULTS
-    monkeypatch.setattr(rigcontrol, 'find_cm108', lambda *a: '/dev/hidraw7')
-    cfg = dict(DEFAULTS)
-    r = radios.apply_radio(cfg, '(tr)uSDX + Digirig Lite', lambda c, k: c.__setitem__('profile', k))
-    assert r and cfg['hamlib_ptt'] == 'CM108' and cfg['ptt_port'] == '/dev/hidraw7'
-    assert cfg['audio_out_ch'] == 'Left' and cfg['cat_baud'] == 38400 and cfg['cat_quirks'] == 'trusdx'
-    rig = rigcontrol.make_rig(dict(cfg, cat_port='/dev/ttyUSB0'))
-    cmd = rig.command_line()
-    assert cmd[cmd.index('-P') + 1] == 'CM108' and cmd[cmd.index('-p') + 1] == '/dev/hidraw7'
-    assert '-m' in cmd and cmd[cmd.index('-m') + 1] == '2028'
+    for port, backend in (('/dev/ttyUSB0', 'hamlib_launch'), ('', 'none')):      # with / without the radio's USB-C
+        monkeypatch.setattr(rigcontrol, 'find_trusdx_port', lambda: port)
+        cfg = dict(DEFAULTS, cat_port='COM_OLD')
+        assert radios.apply_radio(cfg, '(tr)uSDX + Digirig Lite', lambda c, k: c.__setitem__('profile', k))
+        assert cfg['ptt_method'] == 'CM108' and cfg['key_method'] == 'audio' and cfg['audio_out_ch'] == 'Left'
+        assert cfg['cat_port'] == port and cfg['cat_backend'] == backend
+    cmd = rigcontrol.make_rig(dict(cfg, cat_backend='hamlib_launch', cat_port='/dev/ttyUSB0')).command_line()
+    assert cmd[cmd.index('-m') + 1] == '2028' and '-P' not in cmd           # the app keys the Lite, not Hamlib
     assert 'dtr_state=OFF' in cmd[-1] and 'rts_state=OFF' in cmd[-1]
     radios.apply_radio(cfg, 'Icom IC-7300', lambda c, k: None)
     assert cfg['cat_quirks'] == ''                                        # quirks don't leak to the next radio
@@ -346,14 +346,61 @@ def test_trusdx_quirks_skip_level_cat():
     assert sent[-1] == 'M PKTUSB 0'
 
 
-def test_find_cm108(tmp_path):
-    import rigcontrol
-    for n, hid in (('hidraw0', '0003:0000046D:0000C52B'), ('hidraw3', '0003:00000D8C:00000012')):
+def test_find_cm108(tmp_path, monkeypatch):
+    import cm108
+    if not cm108.LINUX:
+        import hid                                                        # Windows / Mac need the package
+        assert hid.enumerate(cm108.VENDOR, 0) is not None
+    monkeypatch.setattr(cm108, 'LINUX', True)
+    for n, hid_id in (('hidraw0', '0003:0000046D:0000C52B'), ('hidraw3', '0003:00000D8C:00000012')):
         d = tmp_path / n / 'device'
         d.mkdir(parents=True)
-        (d / 'uevent').write_text(f'HID_ID={hid}\nHID_NAME=x\n')
-    assert rigcontrol.find_cm108(str(tmp_path)) == '/dev/hidraw3'
-    assert rigcontrol.find_cm108(str(tmp_path / 'nope')) == ''
+        (d / 'uevent').write_text(f'HID_ID={hid_id}\nHID_NAME=x\n')
+    assert cm108.find(str(tmp_path)) == '/dev/hidraw3'                    # not the keyboard dongle
+    assert cm108.find(str(tmp_path / 'nope')) == ''
+
+
+def test_digirig_lite_keys_around_the_audio(tmp_path, monkeypatch):
+    """PTT on before the tone, off after it, and the exact bytes Hamlib / Dire Wolf send for GPIO3."""
+    import cm108
+    import rig
+    from config import DEFAULTS
+    monkeypatch.setattr(cm108, 'LINUX', True)
+    dev = tmp_path / 'hidraw3'
+    dev.write_bytes(b'')
+    monkeypatch.setattr(cm108, 'find', lambda: str(dev))
+    log = []
+    real = cm108.ptt
+
+    def ptt(on):
+        real(on)
+        log.append(dev.read_bytes())
+    monkeypatch.setattr(cm108, 'ptt', ptt)
+    shown, done = [], threading.Event()
+    tx = rig.Transmitter(on_char=shown.append, on_done=done.set)
+    monkeypatch.setattr(tx, '_play', lambda mono: log.append('tone'))
+    ON, OFF = b'\0\0\4\4\0', b'\0\0\0\4\0'
+    tx.configure(None, dict(DEFAULTS, key_method='audio', ptt_method='CM108', ptt_lead_ms=1, ptt_tail_ms=1))
+    assert log == [OFF]                                                   # a radio left keyed is released
+    del log[:]
+    tx.send('E')
+    assert done.wait(5)
+    assert log[:2] == [ON, 'tone'] and log[2:] and set(log[2:]) == {OFF}
+    del log[:]
+    done.clear()
+    monkeypatch.setattr(cm108, 'find', lambda: '')
+    tx.send('E')                                                          # unplugged: says so, sends nothing
+    assert done.wait(5)
+    assert log == [] and 'DigiRig Lite not found' in ''.join(shown)
+
+
+def test_old_hamlib_cm108_setup_is_moved_over(tmp_path, monkeypatch):
+    import json
+    import config
+    monkeypatch.setattr(config, 'CFG_PATH', str(tmp_path / 'config.json'))
+    (tmp_path / 'config.json').write_text(json.dumps({'hamlib_ptt': 'CM108', 'ptt_method': 'CAT'}))
+    c = config.load_cfg()
+    assert c['hamlib_ptt'] == 'RIG' and c['ptt_method'] == 'CM108'
 
 
 def test_zbitx_preset():

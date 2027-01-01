@@ -139,8 +139,6 @@ class HamlibRig(NoRig):
                '-t', str(self.addr[1])]
         if self.ptt_type in ('RTS', 'DTR'):         # Hamlib toggles the line on "T 1"
             cmd += ['-P', self.ptt_type, '-p', self.ptt_port or self.com]
-        elif self.ptt_type == 'CM108':              # GPIO3 on a CM108 sound chip (Digirig Lite)
-            cmd += ['-P', 'CM108', '-p', self.ptt_port or find_cm108() or '/dev/hidraw0']
         conf = []
         if self.data_bits != 'Default':
             conf.append(f'data_bits={self.data_bits}')
@@ -443,19 +441,10 @@ def find_digirig():
     return com, 'USB PnP Sound Device'
 
 
-def find_cm108(sysfs='/sys/class/hidraw'):
-    """Linux: /dev/hidrawN of a C-Media (CM108-family) USB sound chip such as the Digirig Lite, or ''.
-    Hamlib keys PTT on its GPIO3 with -P CM108 -p /dev/hidrawN."""
+def find_trusdx_port():
+    """COM port of a (tr)uSDX on its own USB-C (CH340 USB-serial chip), or ''."""
     try:
-        names = sorted(os.listdir(sysfs))
-    except OSError:
+        from serial.tools import list_ports
+        return next((p.device for p in list_ports.comports() if p.vid == 0x1A86), '')
+    except Exception:
         return ''
-    for n in names:
-        try:
-            with open(os.path.join(sysfs, n, 'device', 'uevent')) as f:
-                ue = f.read().upper()
-        except OSError:
-            continue
-        if ':00000D8C:' in ue:                      # HID_ID=0003:00000D8C:...  (C-Media vendor 0d8c)
-            return '/dev/' + n
-    return ''

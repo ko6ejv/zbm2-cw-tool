@@ -1,3 +1,9 @@
+## ZBM2 CW Tool 3.9.1
+
+- **New radio: (tr)uSDX + DigiRig Lite** (the Lite with PTT). Pick it in the Setup Wizard. Sound and push-to-talk go through the Lite; its red PTT light shows it keying. The Lite has no COM port, so the old (tr)uSDX choice could not key it. Plug in the radio's own USB-C as well and the app reads and sets the frequency; without it you can still send.
+- **uConsole / Linux:** Linux blocks the Lite's PTT until it is allowed once. The wizard tells you if that is the case and shows the one command to run. New installs do it for you.
+- **(tr)uSDX rig control fixed.** It used to freeze a few seconds after the app started, because the radio answers "?;" to requests it doesn't know. The app now talks to it as a Kenwood TS-480 at 38400 baud and skips those requests. Already set up for a (tr)uSDX? Run the Setup Wizard and pick your radio again.
+
 ## ZBM2 CW Tool 3.9.0
 
 - **Runs on a Mac (beta: not yet tried with a real radio on a Mac, please tell us how yours goes).** Download the .dmg for your Mac (Apple Silicon or Intel, macOS 14 or newer), drag the app to Applications, done: Python, the neural decoder and Hamlib (rig control) are all inside. Same screens, same Setup Wizard. The first time, macOS asks to confirm an app from outside the App Store and to allow the microphone (that is how it hears your radio): see **Install > Mac (beta)** in the README.
