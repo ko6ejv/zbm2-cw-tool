@@ -1,0 +1,13 @@
+name: Temp screenshots
+on:
+  push:
+    branches: [claude/project-thread-82t5a4]
+jobs:
+  shots:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: pip install -q -r requirements.txt
+      - run: python tools/tmp_shots.py
