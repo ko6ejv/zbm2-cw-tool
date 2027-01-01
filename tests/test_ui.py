@@ -290,9 +290,14 @@ def test_text_scales_with_window(app):
     import ui_theme
     a, root = app, app.root
     f = ui_theme.F(-16)
-    root.geometry('1720x720'); pump(root, 0.5)
+    w, h = 1720, 720
+    if sys.platform == 'darwin':                     # macOS never lets a window outgrow the screen: start smaller
+        w, h = root.winfo_screenwidth() // 2, (root.winfo_screenheight() - 120) // 2
+        root.minsize(200, 200)
+        a._base_wh = (w, h)
+    root.geometry(f'{w}x{h}+0+30'); pump(root, 0.5)
     small = f.actual('size')
-    root.geometry('3440x1400'); pump(root, 0.5)
+    root.geometry(f'{w * 2}x{h * 2 - 40}+0+30'); pump(root, 0.5)
     assert abs(f.actual('size')) > abs(small)
     assert not a._errors, a._errors
 
@@ -800,8 +805,11 @@ def test_mac_button_acts_like_a_button(app):
 
 
 @pytest.mark.skipif(sys.platform != 'darwin', reason='Mac only')
-def test_mac_bundled_font_loads(app):
-    import tkinter.font as tkfont
-    import ui_theme
-    ui_theme.load_fonts()
-    assert ui_theme.UI in tkfont.families(app.root)
+def test_mac_bundled_font_loads():
+    import subprocess                                          # like main.py: fonts first, then the first window
+    code = ("import sys, tkinter as tk, tkinter.font as tf; sys.path.insert(0, sys.argv[1]); sys.argv[0] = "
+            "sys.argv[1] + '/main.py'; import macos, ui_theme; print(macos.load_font(sys.argv[1] + "
+            "'/fonts/Px437_IBM_VGA_8x16.ttf')); ui_theme.load_fonts(); r = tk.Tk(); "
+            "print(ui_theme.UI in tf.families(r), tf.Font(family=ui_theme.UI, size=-16).actual())")
+    out = subprocess.run([sys.executable, '-c', code, ROOT], capture_output=True, text=True, timeout=60)
+    assert out.stdout.startswith('True\nTrue'), out.stdout + out.stderr

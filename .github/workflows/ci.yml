@@ -69,7 +69,18 @@ jobs:
       - run: pip install -r requirements.txt pytest
       - run: xvfb-run -a python -m pytest -q tests/test_ui.py
 
-  # Mac: the real app on a real Mac screen, then the .dmg built and checked as a user would get it.
+  # The same screen tests on a real Mac screen.
+  ui-mac:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt pytest
+      - run: python -m pytest -q tests/test_ui.py
+
+  # Mac: the .dmg built and checked as a user would get it.
   mac:
     strategy:
       fail-fast: false
@@ -82,8 +93,6 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: pip install -r requirements.txt pytest
-      - run: python -m pytest -q tests/test_ui.py
       - run: tools/build_mac.sh
       - run: tools/check_mac.sh
       - uses: actions/upload-artifact@v4
