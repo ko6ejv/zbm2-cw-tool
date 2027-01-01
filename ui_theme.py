@@ -187,6 +187,8 @@ def apply_theme(root):
     root.option_add('*Spinbox.highlightBackground', DIM)
     root.option_add('*Spinbox.font', F(-16))
     root.option_add('*Spinbox.disabledBackground', BG)
+    if macos.MAC:                                    # labels with no font of their own: not the Mac system font
+        root.option_add('*Label.font', F(-16))
     root.option_add('*Text.highlightBackground', DIM)
     root.option_add('*Spinbox.insertBackground', FG)
     root.option_add('*Scale.font', F(-16))
