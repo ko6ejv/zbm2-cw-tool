@@ -1,6 +1,6 @@
 ## ZBM2 CW Tool 3.9.0
 
-- **Runs on a Mac.** Download the .dmg for your Mac (Apple Silicon or Intel, macOS 14 or newer), drag the app to Applications, done: Python, the neural decoder and Hamlib (rig control) are all inside. Same screens, same Setup Wizard. The first time, macOS asks to confirm an app from outside the App Store and to allow the microphone (that is how it hears your radio): see **Install > Mac** in the README.
+- **Runs on a Mac (beta: not yet tried with a real radio on a Mac, please tell us how yours goes).** Download the .dmg for your Mac (Apple Silicon or Intel, macOS 14 or newer), drag the app to Applications, done: Python, the neural decoder and Hamlib (rig control) are all inside. Same screens, same Setup Wizard. The first time, macOS asks to confirm an app from outside the App Store and to allow the microphone (that is how it hears your radio): see **Install > Mac (beta)** in the README.
 - **Mac keys:** Cmd+1 ... Cmd+8 = F1 ... F8 (no fn key needed), Cmd+L logs, Cmd+N starts the next contact, Cmd+S saves Rig Setup. Cmd+Q stops transmitting before it closes.
 - **CONTEST tab fixed** for anyone who hasn't filled in a name: it came up blank before.
 

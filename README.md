@@ -69,7 +69,9 @@ Releases: see the [Code signing policy](#code-signing-policy). A portable zip is
 
 **Updates:** the app checks GitHub when it starts. When a new version is out, an orange **NEW VERSION - click to update** button shows under the title: one click downloads and installs it (settings and log are kept) and the app reopens. On the uConsole / Raspberry Pi it runs `git pull` and restarts. HELP > **Check for updates** checks by hand; turn the startup check off in Rig Setup.
 
-### Mac
+### Mac (beta)
+**New in 3.9.0 and not yet tried with a real radio on a Mac.** The app, decoder and simulator are tested on Macs for every change. If you try it with your radio, please [say how it went](https://github.com/ko6ejv/zbm2-cw-tool/issues), good or bad.
+
 macOS 14 (Sonoma) or newer. Pick the one for your Mac (Apple menu > About This Mac shows the chip):
 - **[Apple Silicon: M1 or newer (ZBM2-CW-Tool-Mac-Apple-Silicon.dmg)](https://github.com/ko6ejv/zbm2-cw-tool/releases/latest/download/ZBM2-CW-Tool-Mac-Apple-Silicon.dmg)**
 - **[Intel (ZBM2-CW-Tool-Mac-Intel.dmg)](https://github.com/ko6ejv/zbm2-cw-tool/releases/latest/download/ZBM2-CW-Tool-Mac-Intel.dmg)**
