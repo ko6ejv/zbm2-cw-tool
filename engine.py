@@ -223,7 +223,7 @@ class Engine:
         """RTL-SDR (uConsole AIO board, or any RTL dongle) as the receiver: no radio audio needed."""
         import field
         if not field.rtl_available():
-            self.status('RTL-SDR receiver: rtl_fm not found. Linux: sudo apt install rtl-sdr', err=True)
+            self.status('RTL-SDR receiver: rtl_fm not found. Linux: sudo apt install rtl-sdr, Mac: brew install librtlsdr', err=True)
             return
         f = int(self.cfg.get('sdr_freq') or 0) or (self.freq if self.freq else 7_030_000)
         self.sdr = field.SdrSource(f, self.cfg['tone'], self.cfg.get('sdr_gain', ''), self.cfg.get('sdr_ppm', 0))

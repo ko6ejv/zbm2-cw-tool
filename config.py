@@ -3,11 +3,15 @@ import json
 import os
 import sys
 
-__version__ = '3.8.1'
+import macos
 
+__version__ = '3.9.0'
+
+macos.prepare()
 HERE = os.path.dirname(os.path.abspath(sys.argv[0]))
 if getattr(sys, 'frozen', False):          # installed .exe: Program Files is read-only -> per-user folder
-    HERE = os.path.join(os.environ.get('APPDATA') or os.path.expanduser('~'), 'ZBM2 CW Tool')
+    _base = '~/Library/Application Support' if macos.MAC else '~'
+    HERE = os.path.join(os.environ.get('APPDATA') or os.path.expanduser(_base), 'ZBM2 CW Tool')
     os.makedirs(HERE, exist_ok=True)
 CFG_PATH = os.path.join(HERE, 'config.json')
 RES = getattr(sys, '_MEIPASS', HERE)   # bundled images when built as .exe

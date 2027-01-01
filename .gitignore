@@ -243,5 +243,6 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 hamlib/
+!installer/zbm2cw_mac.spec
 version_info.txt
 PRIVACY.txt

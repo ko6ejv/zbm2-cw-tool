@@ -242,7 +242,8 @@ def wrl_test(key):
 # ---------------- LoTW ----------------
 def find_tqsl(hint=''):
     for p in [hint, r'C:\Program Files (x86)\TrustedQSL\tqsl.exe', r'C:\Program Files\TrustedQSL\tqsl.exe',
-              '/usr/bin/tqsl', '/usr/local/bin/tqsl', '/Applications/TrustedQSL/tqsl.app/Contents/MacOS/tqsl']:
+              '/usr/bin/tqsl', '/usr/local/bin/tqsl', '/Applications/TrustedQSL/tqsl.app/Contents/MacOS/tqsl',
+              '/Applications/tqsl.app/Contents/MacOS/tqsl']:
         if p and os.path.isfile(p):
             return p
     return ''

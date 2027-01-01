@@ -613,3 +613,29 @@ def test_earcons_show_on_screen_even_with_sound_off():
     e.visual = False
     e.play('sent')
     assert len(seen) == 2
+
+
+def test_mac_helpers(monkeypatch, tmp_path):
+    import field
+    import macos
+    import rigcontrol as RC
+    on_ac = "Now drawing from 'AC Power'\n -InternalBattery-0 (id=123)\t87%; charging; 0:40 remaining present: true\n"
+    assert field.parse_pmset(on_ac) == (87, True)
+    assert field.parse_pmset(on_ac.replace('AC Power', 'Battery Power')) == (87, False)
+    assert field.parse_pmset("Now drawing from 'AC Power'\n") is None              # desktop Mac
+
+    monkeypatch.setattr(macos, 'MAC', True)
+    monkeypatch.setattr(macos, 'BREW', (str(tmp_path),))                            # Finder's bare PATH gets Homebrew
+    monkeypatch.setenv('PATH', '/usr/bin')
+    monkeypatch.setenv('SSL_CERT_FILE', '')
+    macos.prepare()
+    assert str(tmp_path) in os.environ['PATH'].split(os.pathsep)
+    assert os.path.isfile(os.environ['SSL_CERT_FILE'])
+
+    from serial.tools import list_ports
+    P = lambda d, t: type('P', (), {'device': d, 'description': t})()
+    monkeypatch.setattr(list_ports, 'comports', lambda: [
+        P('/dev/cu.Bluetooth-Incoming-Port', 'n/a'), P('/dev/cu.debug-console', 'n/a'),
+        P('/dev/cu.usbserial-110', 'CP2102N USB to UART Bridge Controller')])
+    assert [p for p, _ in RC.list_com_ports()] == ['/dev/cu.usbserial-110']
+    assert RC.find_digirig()[0] == '/dev/cu.usbserial-110'

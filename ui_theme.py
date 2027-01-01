@@ -4,6 +4,8 @@ import sys
 import tkinter as tk
 from tkinter import ttk
 
+import macos
+
 HERE = os.path.dirname(os.path.abspath(sys.argv[0]))
 RES = getattr(sys, '_MEIPASS', HERE)
 
@@ -96,8 +98,12 @@ def px(n):
 
 
 def load_fonts():
-    """Register bundled fonts (Windows: this process only; Linux/macOS: user font folder)."""
+    """Register bundled fonts (Windows / macOS: this process only; Linux: user font folder)."""
     fdir = os.path.join(RES, 'fonts')
+    if macos.MAC:
+        names = [f for f in sorted(os.listdir(fdir)) if f.endswith('.ttf')] if os.path.isdir(fdir) else []
+        if names and all([macos.load_font(os.path.join(fdir, f)) for f in names]):
+            return                          # otherwise copy them, like Linux
     if os.name != 'nt':
         import shutil
         import subprocess
@@ -378,3 +384,46 @@ HELP = {
 }
 
 
+class MacButton(tk.Label):
+    """Flat tk.Button stand-in. The native Mac button ignores bg/fg: amber text on a white button."""
+    def __init__(self, master=None, command=None, **kw):
+        self._command, self._off = command, None
+        for k in ('overrelief', 'default', 'repeatdelay', 'repeatinterval'):
+            kw.pop(k, None)
+        super().__init__(master, **kw)
+        self.bind('<Enter>', self._enter)
+        self.bind('<Leave>', self._leave)
+        self.bind('<ButtonRelease-1>', self._release)
+
+    def _enter(self, _e=None):
+        if str(self.cget('state')) != 'disabled':
+            self._off = str(self.cget('state'))
+            tk.Label.configure(self, state='active')
+
+    def _leave(self, _e=None):
+        if self._off is not None:
+            if str(self.cget('state')) == 'active':
+                tk.Label.configure(self, state=self._off)
+            self._off = None
+
+    def _release(self, e):
+        if 0 <= e.x < self.winfo_width() and 0 <= e.y < self.winfo_height():
+            self.invoke()
+
+    def invoke(self):
+        if str(self.cget('state')) != 'disabled' and self._command:
+            return self._command()
+
+    def configure(self, cnf=None, **kw):
+        if isinstance(cnf, dict):
+            kw, cnf = {**cnf, **kw}, None
+        if 'command' in kw:
+            self._command = kw.pop('command')
+            if not kw:
+                return None
+        return super().configure(cnf, **kw)
+    config = configure
+
+
+if macos.MAC:
+    tk.Button = MacButton

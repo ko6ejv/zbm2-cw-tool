@@ -14,8 +14,11 @@ import re
 import shutil
 import socket
 import subprocess
+import sys
 import threading
 import time
+
+import macos
 
 # ---------------- Hamlib discovery ----------------
 FALLBACK_MODELS = [(1, 'Hamlib', 'Dummy'), (2, 'Hamlib', 'NET rigctl'),
@@ -35,6 +38,10 @@ def find_hamlib_bin(hint=''):
             return mine[0]
     except Exception:
         pass
+    if macos.MAC and getattr(sys, 'frozen', False):        # the Mac app carries its own copy
+        mine = os.path.join(sys._MEIPASS, 'hamlib', 'bin')
+        if os.path.isfile(os.path.join(mine, exe)):
+            return mine
     w = shutil.which('rigctld')
     if w:
         return os.path.dirname(w)
@@ -70,8 +77,11 @@ def list_hamlib_models(bindir):
 def list_com_ports():
     try:
         from serial.tools import list_ports
-        return [(p.device, p.description) for p in sorted(list_ports.comports(),
-                key=lambda p: int(re.sub(r'\D', '', p.device) or 0))]
+        ports = list_ports.comports()
+        if macos.MAC:                      # built-in pseudo ports: never a radio
+            ports = [p for p in ports if not re.search(r'Bluetooth|debug-console|wlan-debug', p.device)]
+        return [(p.device, p.description) for p in sorted(ports,
+                key=lambda p: (int(re.sub(r'\D', '', p.device) or 0), p.device))]
     except Exception:
         return []
 

@@ -2,8 +2,9 @@
 
 Windows: downloads hamlib-w64-X.Y.Z.zip, checks its SHA-256 against Hamlib's own SHA256SUM file,
          unpacks it under the app's data folder. No admin rights, nothing system-wide changes.
-Linux / Raspberry Pi / uConsole: downloads hamlib-X.Y.Z.tar.gz (checked the same way) and builds
-         it into the data folder (needs a C compiler: sudo apt install build-essential).
+Linux / Raspberry Pi / uConsole / Mac: downloads hamlib-X.Y.Z.tar.gz (checked the same way) and builds
+         it into the data folder (needs a C compiler: sudo apt install build-essential,
+         or xcode-select --install on a Mac).
 
 The app then points 'hamlib_dir' at the new bin folder. Older copies are kept, so rolling back is
 just choosing the old folder in Rig Setup.
@@ -25,6 +26,8 @@ from config import HERE
 
 API = 'https://api.github.com/repos/Hamlib/Hamlib/releases/latest'
 ROOT = os.path.join(HERE, 'hamlib')            # <data>/hamlib/<version>/bin
+if sys.platform == 'darwin' and ' ' in ROOT:   # 'Application Support': Hamlib can't be built into a path with spaces
+    ROOT = os.path.expanduser('~/Library/zbm2-hamlib')
 _NOWIN = 0x08000000 if os.name == 'nt' else 0  # CREATE_NO_WINDOW
 UA = {'User-Agent': 'ZBM2-CW-Tool'}
 
@@ -96,9 +99,12 @@ def _sha256_ok(path, sums_text):
 
 
 def build_tools_missing():
-    """Linux: which build tools are missing (empty list = ready)."""
+    """Linux / Mac: which build tools are missing (empty list = ready)."""
     if os.name == 'nt':
         return []
+    if sys.platform == 'darwin':                     # /usr/bin/cc always exists there, as a stub that only asks to install
+        ok = subprocess.run(['xcode-select', '-p'], capture_output=True).returncode == 0
+        return [] if ok else ['cc', 'make']
     return [t for t in ('cc', 'make') if not shutil.which(t)]
 
 
@@ -121,8 +127,9 @@ def update(progress=print):
     else:
         missing = build_tools_missing()
         if missing:
-            raise RuntimeError('Hamlib has to be built on Linux and the C compiler is missing. Run this once '
-                               'in a terminal, then press Update again:\n    sudo apt install build-essential')
+            how = 'xcode-select --install' if sys.platform == 'darwin' else 'sudo apt install build-essential'
+            raise RuntimeError('Hamlib has to be built on Linux and Mac, and the C compiler is missing. Run this '
+                               f'once in a terminal, then press Update again:\n    {how}')
         name, sums = f'hamlib-{ver}.tar.gz', f'SHA256SUM-{ver}'
     if name not in assets or sums not in assets:
         raise RuntimeError(f'Hamlib {ver} has no {name} download yet - try again in a few days.')

@@ -776,3 +776,32 @@ def test_wizard_rtl_sdr_receive_only(app, monkeypatch):
     finally:
         w.close()
     assert not a._errors, a._errors
+
+
+def test_mac_button_acts_like_a_button(app):
+    import ui_theme
+    hits = []
+    b = ui_theme.MacButton(app.root, text='GO', command=lambda: hits.append(1), bg='#000000', fg='#ffb000',
+                           activebackground='#ff8c00', relief='flat')
+    b.pack()
+    app.root.update()
+    b.event_generate('<Enter>')
+    assert str(b.cget('state')) == 'active'
+    b.event_generate('<ButtonRelease-1>', x=2, y=2)
+    b.event_generate('<Leave>')
+    assert hits == [1] and str(b.cget('state')) == 'normal'
+    b.event_generate('<ButtonRelease-1>', x=-50, y=2)          # let go outside: no click
+    b.config(state='disabled')
+    b.invoke()
+    assert hits == [1]
+    b.config(command=lambda: hits.append(2), state='normal')
+    b.invoke()
+    assert hits == [1, 2]
+
+
+@pytest.mark.skipif(sys.platform != 'darwin', reason='Mac only')
+def test_mac_bundled_font_loads(app):
+    import tkinter.font as tkfont
+    import ui_theme
+    ui_theme.load_fonts()
+    assert ui_theme.UI in tkfont.families(app.root)
