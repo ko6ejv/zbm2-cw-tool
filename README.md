@@ -76,6 +76,8 @@ macOS 14 (Sonoma) or newer. Pick the one for your Mac (Apple menu > About This M
 - **[Apple Silicon: M1 or newer (ZBM2-CW-Tool-Mac-Apple-Silicon.dmg)](https://github.com/ko6ejv/zbm2-cw-tool/releases/latest/download/ZBM2-CW-Tool-Mac-Apple-Silicon.dmg)**
 - **[Intel (ZBM2-CW-Tool-Mac-Intel.dmg)](https://github.com/ko6ejv/zbm2-cw-tool/releases/latest/download/ZBM2-CW-Tool-Mac-Intel.dmg)**
 
+These steps are also in the download, as **START HERE - Install Guide** ([read it here](docs/mac-install-guide.pdf)).
+
 1. Open the download and drag **ZBM2 CW Tool** onto **Applications**.
 2. Open it. macOS says it can't check the app, because it isn't signed with a paid Apple certificate yet. Press **Done**, then go to **System Settings > Privacy & Security**, scroll down and press **Open Anyway**. Only needed once per version.
 3. Say **Allow** when it asks for the microphone. That is how macOS treats every sound input, your radio's sound card included. Said no by accident? **System Settings > Privacy & Security > Microphone**.

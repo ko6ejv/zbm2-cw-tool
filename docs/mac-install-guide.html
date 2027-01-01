@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<!-- Source of docs/mac-install-guide.pdf, which ships inside the Mac .dmg. After a change: tools/make_mac_guide.sh -->
+<html lang="en"><head><meta charset="utf-8"><title>ZBM2 CW Tool - Mac install guide</title>
+<style>
+@page{size:Letter;margin:16mm 18mm}
+body{font:11.5pt/1.45 Helvetica,Arial,sans-serif;color:#1a1a1a;margin:0}
+h1{font-size:23pt;margin:0 0 2mm}h2{font-size:14pt;margin:7mm 0 2mm;color:#a85400;break-after:avoid}
+p{margin:0 0 2.5mm}ol,ul{margin:0 0 2mm;padding-left:6mm}li{margin-bottom:1.8mm}
+section{break-inside:avoid}
+a{color:#a85400}table{border-collapse:collapse;width:100%}td{border-top:1px solid #ccc;padding:2mm 3mm 2mm 0;vertical-align:top}td:first-child{width:38%;font-weight:bold}
+</style></head><body>
+<h1>ZBM2 CW Tool on your Mac</h1>
+<p>Beta. Needs macOS 14 (Sonoma) or newer. Python, the Morse decoder and Hamlib radio control are all inside the app, so there is nothing else to install.</p>
+
+<section><h2>1. Install it</h2>
+<p>Drag <b>ZBM2 CW Tool</b> onto the <b>Applications</b> folder in the window you just opened. Then start it from Applications, not from this window.</p></section>
+
+<section><h2>2. Open it the first time</h2>
+<p>macOS will say it can't check the app, because it isn't signed with a paid Apple certificate yet.</p>
+<ol><li>Press <b>Done</b> (not Move to Trash).</li>
+<li>Open <b>System Settings &gt; Privacy &amp; Security</b> and scroll down.</li>
+<li>Press <b>Open Anyway</b> next to ZBM2 CW Tool, and confirm.</li></ol>
+<p>You only do this once per version.</p></section>
+
+<section><h2>3. Allow the microphone</h2>
+<p>Press <b>Allow</b> when macOS asks. Macs treat every sound input as a microphone, including your radio's sound card. Without it the app hears nothing.</p></section>
+
+<section><h2>4. Connect your radio</h2>
+<ol><li>Plug in the radio's USB cable, or your sound interface, before you start the app.</li>
+<li>The Setup Wizard opens by itself the first time. Pick your radio and follow the steps.</li>
+<li>Where it asks for a COM port, pick the one starting with <b>/dev/cu.</b>, for example /dev/cu.usbserial-110 or /dev/cu.SLAB_USBtoUART.</li></ol>
+<p>No radio yet? Click <b>SIM</b> to practice with simulated stations. Nothing goes on the air.</p></section>
+
+
+<section><h2>Mac keys</h2>
+<table><tr><td>Cmd+1 ... Cmd+8</td><td>Same as F1 ... F8. Cmd+1 sends the suggested reply.</td></tr>
+<tr><td>Esc</td><td>Stop sending</td></tr>
+<tr><td>Cmd+L / Cmd+N</td><td>Log the contact / start the next one</td></tr></table></section>
+
+<section><h2>If something goes wrong</h2>
+<table><tr><td>The sound level stays at zero</td><td>System Settings &gt; Privacy &amp; Security &gt; Microphone: switch ZBM2 CW Tool on, then reopen the app.</td></tr>
+<tr><td>Your radio's port isn't listed</td><td>Try another USB cable, as some only carry power. If that doesn't help, install the "CP210x VCP" Mac driver from silabs.com.</td></tr>
+<tr><td>The app won't open</td><td>Check that you have the right download: Apple menu &gt; About This Mac. M1 or newer needs Apple Silicon, older Macs need Intel.</td></tr></table></section>
+
+<section><h2>Updating, and telling us how it went</h2>
+<p>To update, download the new version and replace the app in Applications. Your settings and log are kept.</p>
+<p>This is new on the Mac, so please tell us how it works with your radio, good or bad: <a href="https://github.com/ko6ejv/zbm2-cw-tool/issues">github.com/ko6ejv/zbm2-cw-tool/issues</a></p></section>
+</body></html>

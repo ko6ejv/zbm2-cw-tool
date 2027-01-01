@@ -22,7 +22,9 @@ case "$(uname -m)" in arm64) CHIP=Apple-Silicon ;; *) CHIP=Intel ;; esac
 STAGE="$(mktemp -d)"
 cp -R "$APP" "$STAGE/"
 ln -s /Applications "$STAGE/Applications"
+cp docs/mac-install-guide.pdf "$STAGE/START HERE - Install Guide.pdf"
 DMG="dist/ZBM2-CW-Tool-Mac-$CHIP.dmg"
 hdiutil create -quiet -volname "ZBM2 CW Tool" -srcfolder "$STAGE" -ov -format UDZO "$DMG"
 rm -rf "$STAGE"
+cp docs/mac-install-guide.pdf dist/ZBM2-CW-Tool-Mac-Install-Guide.pdf       # also on the release page
 echo "Built $DMG ($ZBM2_VERSION)"
